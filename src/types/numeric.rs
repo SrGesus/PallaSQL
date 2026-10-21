@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::io::Write;
 
-use crate::types::{Tag, Type};
+use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
 /// Maximum precision (total digits) supported by NUMERIC type
@@ -9,7 +9,27 @@ pub const MAX_PRECISION_NUMERIC: u32 = 18;
 /// Maximum scale (digits after decimal) supported by NUMERIC type
 pub const MAX_SCALE_NUMERIC: u16 = 18;
 /// Powers of 10 lookup table for efficient scaling operations
-const NUMERIC_SHIFTS: [u64; 19] = [1, 10, 100, 1000, 10000, 100000, 1000000, 10000000, 100000000, 1000000000, 10000000000, 100000000000, 1000000000000, 10000000000000, 100000000000000, 1000000000000000, 10000000000000000, 100000000000000000, 1000000000000000000];
+const NUMERIC_SHIFTS: [u64; 19] = [
+    1,
+    10,
+    100,
+    1000,
+    10000,
+    100000,
+    1000000,
+    10000000,
+    100000000,
+    1000000000,
+    10000000000,
+    100000000000,
+    1000000000000,
+    10000000000000,
+    100000000000000,
+    1000000000000000,
+    10000000000000000,
+    100000000000000000,
+    1000000000000000000,
+];
 
 /// Fixed-precision decimal number type with configurable precision and scale.
 ///
@@ -31,89 +51,7 @@ pub enum NumericOp {
 impl Numeric {
     /// Creates a Numeric from a raw scaled integer value.
     pub fn new(value: i64) -> Self {
-        Self {
-            value
-        }
-    }
-
-    /// Parses a string into a Numeric, rounding half away from zero to the scale of the type.
-    pub fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert_eq!(r#type.r#type(), Tag::Numeric);
-
-        let precision = r#type.precision() as usize;
-        let scale = r#type.scale() as usize;
-
-        let invalid = || -> Box<dyn Error> { format!("invalid input syntax for type numeric: \"{s}\"").into() };
-        let overflow = || -> Box<dyn Error> {
-            let exp = precision as isize - scale as isize;
-            format!("numeric field overflow, a field with precision {precision}, scale {scale} must round to an absolute value less than 10^{exp}").into()
-        };
-
-        let trimmed = s.trim();
-        let (neg, digits) = match trimmed.as_bytes().first() {
-            Some(b'-') => (true, &trimmed[1..]),
-            Some(b'+') => (false, &trimmed[1..]),
-            _ => (false, trimmed),
-        };
-
-        let mut value: u64 = 0;
-        // digits after the decimal point that are part of the value
-        let mut decimals = 0;
-        // first digit after the decimal point beyond the scale, which decides the rounding
-        let mut round_digit = 0;
-        let mut fraction = false;
-        let mut any_digit = false;
-
-        for c in digits.chars() {
-            match c {
-                '0'..='9' => {
-                    any_digit = true;
-                    let digit = c as u64 - '0' as u64;
-                    if !fraction || decimals < scale {
-                        value = value.checked_mul(10).and_then(|v| v.checked_add(digit)).ok_or_else(overflow)?;
-                        decimals += fraction as usize;
-                    } else if decimals == scale {
-                        round_digit = digit;
-                        decimals += 1;
-                    }
-                }
-                '.' if !fraction => fraction = true,
-                _ => return Err(invalid()),
-            }
-        }
-
-        if !any_digit {
-            return Err(invalid());
-        }
-
-        // shift left to the scale, or round the dropped digits
-        if decimals <= scale {
-            value = value.checked_mul(NUMERIC_SHIFTS[scale - decimals]).ok_or_else(overflow)?;
-        } else if round_digit >= 5 {
-            value += 1;
-        }
-
-        if value >= NUMERIC_SHIFTS[precision] {
-            return Err(overflow());
-        }
-
-        let value = value as i64;
-        Ok(Self { value: if neg { -value } else { value } })
-    }
-
-    /// Writes a Numeric to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
-        assert_eq!(r#type.r#type(), Tag::Numeric);
-
-        let scale = r#type.scale() as usize;
-        if scale == 0 {
-            return write!(writer, "{}", self.value);
-        }
-
-        let sign = if self.value < 0 { "-" } else { "" };
-        let abs = self.value.unsigned_abs();
-        let shift = NUMERIC_SHIFTS[scale];
-        write!(writer, "{sign}{}.{:0scale$}", abs / shift, abs % shift)
+        Self { value }
     }
 
     /// Casts this numeric to the precision of the new type, keeping the scale.
@@ -147,7 +85,9 @@ impl Numeric {
             }
         } else {
             let shift = NUMERIC_SHIFTS[new_scale - current_scale] as i64;
-            self.value.checked_mul(shift).ok_or("numeric value out of range")?
+            self.value
+                .checked_mul(shift)
+                .ok_or("numeric value out of range")?
         };
 
         Ok(Numeric { value })
@@ -156,7 +96,8 @@ impl Numeric {
     /// Casts this numeric to the new type, rounding to its scale and checking its precision.
     pub fn cast(&self, r#type: Type, new_type: Type) -> Result<Numeric, Box<dyn Error>> {
         // after the scale cast, the value has the scale of the new type
-        self.cast_scale(r#type, new_type)?.cast_precision(new_type, new_type)
+        self.cast_scale(r#type, new_type)?
+            .cast_precision(new_type, new_type)
     }
 
     /// Computes the result type of an operation on two numerics, following PostgreSQL.
@@ -186,10 +127,111 @@ impl Numeric {
         };
 
         if scale > MAX_SCALE_NUMERIC as i64 {
-            return Err(format!("NUMERIC scale {scale} exceeds the maximum scale {MAX_SCALE_NUMERIC}").into());
+            return Err(format!(
+                "NUMERIC scale {scale} exceeds the maximum scale {MAX_SCALE_NUMERIC}"
+            )
+            .into());
         }
 
-        Ok(Type::new_numeric(precision.min(MAX_PRECISION_NUMERIC as i64) as u32, scale as u16))
+        Ok(Type::new_numeric(
+            precision.min(MAX_PRECISION_NUMERIC as i64) as u32,
+            scale as u16,
+        ))
+    }
+}
+
+impl TypeTrait for Numeric {
+    /// Parses a string into a Numeric, rounding half away from zero to the scale of the type.
+    fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+        assert_eq!(r#type.r#type(), Tag::Numeric);
+
+        let precision = r#type.precision() as usize;
+        let scale = r#type.scale() as usize;
+
+        let invalid = || -> Box<dyn Error> {
+            format!("invalid input syntax for type numeric: \"{s}\"").into()
+        };
+        let overflow = || -> Box<dyn Error> {
+            let exp = precision as isize - scale as isize;
+            format!("numeric field overflow, a field with precision {precision}, scale {scale} must round to an absolute value less than 10^{exp}").into()
+        };
+
+        let trimmed = s.trim();
+        let (neg, digits) = match trimmed.as_bytes().first() {
+            Some(b'-') => (true, &trimmed[1..]),
+            Some(b'+') => (false, &trimmed[1..]),
+            _ => (false, trimmed),
+        };
+
+        let mut value: u64 = 0;
+        // digits after the decimal point that are part of the value
+        let mut decimals = 0;
+        // first digit after the decimal point beyond the scale, which decides the rounding
+        let mut round_digit = 0;
+        let mut fraction = false;
+        let mut any_digit = false;
+
+        for c in digits.chars() {
+            match c {
+                '0'..='9' => {
+                    any_digit = true;
+                    let digit = c as u64 - '0' as u64;
+                    if !fraction || decimals < scale {
+                        value = value
+                            .checked_mul(10)
+                            .and_then(|v| v.checked_add(digit))
+                            .ok_or_else(overflow)?;
+                        decimals += fraction as usize;
+                    } else if decimals == scale {
+                        round_digit = digit;
+                        decimals += 1;
+                    }
+                }
+                '.' if !fraction => fraction = true,
+                _ => return Err(invalid()),
+            }
+        }
+
+        if !any_digit {
+            return Err(invalid());
+        }
+
+        // shift left to the scale, or round the dropped digits
+        if decimals <= scale {
+            value = value
+                .checked_mul(NUMERIC_SHIFTS[scale - decimals])
+                .ok_or_else(overflow)?;
+        } else if round_digit >= 5 {
+            value += 1;
+        }
+
+        if value >= NUMERIC_SHIFTS[precision] {
+            return Err(overflow());
+        }
+
+        let value = value as i64;
+        Ok(Self {
+            value: if neg { -value } else { value },
+        })
+    }
+
+    /// Writes a Numeric to the output writer.
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert_eq!(r#type.r#type(), Tag::Numeric);
+
+        let scale = r#type.scale() as usize;
+        if scale == 0 {
+            return write!(writer, "{}", self.value);
+        }
+
+        let sign = if self.value < 0 { "-" } else { "" };
+        let abs = self.value.unsigned_abs();
+        let shift = NUMERIC_SHIFTS[scale];
+        write!(writer, "{sign}{}.{:0scale$}", abs / shift, abs % shift)
+    }
+
+    fn matches_tag(tag: Tag) -> bool {
+        matches!(tag, Tag::Numeric)
     }
 }
 
@@ -197,7 +239,9 @@ impl std::ops::Add for Numeric {
     type Output = Self;
 
     fn add(self, rhs: Self) -> Self {
-        Self { value: self.value.wrapping_add(rhs.value) }
+        Self {
+            value: self.value.wrapping_add(rhs.value),
+        }
     }
 }
 
@@ -211,7 +255,9 @@ impl std::ops::Sub for Numeric {
     type Output = Self;
 
     fn sub(self, rhs: Self) -> Self {
-        Self { value: self.value.wrapping_sub(rhs.value) }
+        Self {
+            value: self.value.wrapping_sub(rhs.value),
+        }
     }
 }
 
@@ -225,7 +271,9 @@ impl std::ops::Mul for Numeric {
     type Output = Self;
 
     fn mul(self, rhs: Self) -> Self {
-        Self { value: self.value.wrapping_mul(rhs.value) }
+        Self {
+            value: self.value.wrapping_mul(rhs.value),
+        }
     }
 }
 
@@ -399,8 +447,14 @@ mod tests {
 
         // cast to the common scale first
         let result_type = Numeric::result_type(NumericOp::Add, type_2_1, type_3_2).unwrap();
-        let a = Numeric::input("1.5", type_2_1).unwrap().cast_scale(type_2_1, result_type).unwrap();
-        let b = Numeric::input("-0.25", type_3_2).unwrap().cast_scale(type_3_2, result_type).unwrap();
+        let a = Numeric::input("1.5", type_2_1)
+            .unwrap()
+            .cast_scale(type_2_1, result_type)
+            .unwrap();
+        let b = Numeric::input("-0.25", type_3_2)
+            .unwrap()
+            .cast_scale(type_3_2, result_type)
+            .unwrap();
         output_eq!(a + b, result_type, "1.25");
     }
 
@@ -422,8 +476,14 @@ mod tests {
 
         // cast to the common scale first
         let result_type = Numeric::result_type(NumericOp::Sub, type_2_1, type_4_4).unwrap();
-        let a = Numeric::input("1.0", type_2_1).unwrap().cast_scale(type_2_1, result_type).unwrap();
-        let b = Numeric::input("0.0525", type_4_4).unwrap().cast_scale(type_4_4, result_type).unwrap();
+        let a = Numeric::input("1.0", type_2_1)
+            .unwrap()
+            .cast_scale(type_2_1, result_type)
+            .unwrap();
+        let b = Numeric::input("0.0525", type_4_4)
+            .unwrap()
+            .cast_scale(type_4_4, result_type)
+            .unwrap();
         output_eq!(a - b, result_type, "0.9475");
     }
 
@@ -498,14 +558,29 @@ mod tests {
         let type_18_18 = Type::new_numeric(18, 18);
 
         // reduce and round half away from zero
-        for (s, expected) in [("12.345", "12.35"), ("12.344", "12.34"), ("-12.345", "-12.35"), ("-12.344", "-12.34"), ("0.005", "0.01"), ("-0.004", "0.00")] {
+        for (s, expected) in [
+            ("12.345", "12.35"),
+            ("12.344", "12.34"),
+            ("-12.345", "-12.35"),
+            ("-12.344", "-12.34"),
+            ("0.005", "0.01"),
+            ("-0.004", "0.00"),
+        ] {
             let a = Numeric::input(s, type_5_3).unwrap();
-            output_eq!(a.cast_scale(type_5_3, type_5_2).unwrap(), type_5_2, expected);
+            output_eq!(
+                a.cast_scale(type_5_3, type_5_2).unwrap(),
+                type_5_2,
+                expected
+            );
         }
 
         // extend
         let a = Numeric::input("-12.345", type_5_3).unwrap();
-        output_eq!(a.cast_scale(type_5_3, type_7_5).unwrap(), type_7_5, "-12.34500");
+        output_eq!(
+            a.cast_scale(type_5_3, type_7_5).unwrap(),
+            type_7_5,
+            "-12.34500"
+        );
 
         // out of range for the underlying integer
         let a = Numeric::input("999999999999999999", type_18_0).unwrap();

@@ -4,6 +4,10 @@
 //! integers, strings, decimals, and timestamps. All types support parsing from strings
 //! and display formatting.
 
+use std::{error::Error, hash::Hash, mem::transmute, ptr::slice_from_raw_parts};
+
+use crate::util::io::Output;
+
 /// Asserts that a value is written as the expected string, used by the tests of all types.
 ///
 /// Defined before the submodules so that their tests can use it.
@@ -11,7 +15,9 @@
 macro_rules! output_eq {
     ($value:expr, $type:expr, $expected:expr) => {{
         let mut buf = Vec::new();
-        ($value).output($type, &mut $crate::util::io::Output::new(&mut buf)).unwrap();
+        ($value)
+            .output($type, &mut $crate::util::io::Output::new(&mut buf))
+            .unwrap();
         assert_eq!(String::from_utf8(buf).unwrap(), $expected);
     }};
 }
@@ -48,6 +54,76 @@ pub enum Tag {
     Timestamp,
     /// Variable-length character type
     VarChar,
+}
+
+pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
+    /// Parses a string into the Type
+    fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>>;
+
+    /// Writes Type to output writer
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()>;
+
+    /// Bytes representation of content
+    fn as_bytes(&self) -> &[u8] {
+        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+    }
+
+    /// True if given tag is valid for this type
+    fn matches_tag(tag: Tag) -> bool;
+}
+
+pub trait ToType<'a> {
+    /// Either parses, clones, or casts to desired Type
+    fn to_type<T: TypeTrait>(self, r#type: Type) -> T;
+
+    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T;
+}
+
+impl<'a> ToType<'a> for &'a str {
+    fn to_type<T: TypeTrait>(self, r#type: Type) -> T {
+        // Parse string
+        T::input(self, r#type).unwrap()
+    }
+
+    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
+        panic!("Called as_type on a &str - Not Implemented");
+    }
+}
+
+impl<'a> ToType<'a> for &'a [u8] {
+    fn to_type<T: TypeTrait>(self, _type: Type) -> T {
+        debug_assert_eq!(size_of::<T>(), self.len());
+        debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
+
+        // Clone this
+        unsafe { &*(self.as_ptr() as *const T) }.clone()
+    }
+
+    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
+        debug_assert_eq!(size_of::<T>(), self.len());
+        debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
+
+        unsafe { &*(self.as_ptr() as *const T) }
+    }
+}
+
+impl<'a, T2: TypeTrait> ToType<'a> for &'a T2 {
+    fn to_type<T: TypeTrait>(self, _type: Type) -> T {
+        assert_eq!(size_of::<T>(), size_of::<T2>());
+        assert_eq!(align_of::<T>(), align_of::<T2>());
+
+        // Cast
+        let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
+        // std::mem::forget(self); // Stop value from being dropped
+        new
+    }
+
+    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
+        assert_eq!(size_of::<T>(), size_of::<T2>());
+        assert_eq!(align_of::<T>(), align_of::<T2>());
+
+        unsafe { &*(self as *const T2 as *const T) }
+    }
 }
 
 /// Compact representation of database types using bit-packed encoding.
@@ -94,8 +170,16 @@ impl Type {
     /// # Panics
     /// Panics if precision or scale are out of valid range.
     pub fn new_numeric(precision: u32, scale: u16) -> Self {
-        assert!(0 < precision && precision <= numeric::MAX_PRECISION_NUMERIC, "NUMERIC precision must be between 1 and {}", numeric::MAX_PRECISION_NUMERIC);
-        assert!(scale <= numeric::MAX_SCALE_NUMERIC, "NUMERIC scale must be between 0 and {}", numeric::MAX_SCALE_NUMERIC);
+        assert!(
+            0 < precision && precision <= numeric::MAX_PRECISION_NUMERIC,
+            "NUMERIC precision must be between 1 and {}",
+            numeric::MAX_PRECISION_NUMERIC
+        );
+        assert!(
+            scale <= numeric::MAX_SCALE_NUMERIC,
+            "NUMERIC scale must be between 0 and {}",
+            numeric::MAX_SCALE_NUMERIC
+        );
         Self::new(Tag::Numeric, precision, scale, false)
     }
 
@@ -161,10 +245,35 @@ impl Type {
         }
     }
 
+    pub const fn size(&self) -> usize {
+        use prelude::*;
+        match self.r#type() {
+            Tag::Bool => size_of::<Bool>(),
+            Tag::Integer => size_of::<Integer>(),
+            Tag::Numeric => size_of::<Numeric>(),
+            Tag::Char | Tag::Text | Tag::VarChar => size_of::<Text>(),
+            Tag::Timestamp => size_of::<Timestamp>(),
+        }
+    }
+
+    pub const fn align(&self) -> usize {
+        use prelude::*;
+        match self.r#type() {
+            Tag::Bool => align_of::<Bool>(),
+            Tag::Integer => align_of::<Integer>(),
+            Tag::Numeric => align_of::<Numeric>(),
+            Tag::Char | Tag::Text | Tag::VarChar => align_of::<Text>(),
+            Tag::Timestamp => align_of::<Timestamp>(),
+        }
+    }
+
     /// Internal constructor for creating types with all parameters.
     const fn new(tag: Tag, precision: u32, scale: u16, nullable: bool) -> Self {
         Self {
-            code: ((tag as u64) << 56) + ((precision as u64) << 24) + ((scale as u64) << 8) + nullable as u64,
+            code: ((tag as u64) << 56)
+                + ((precision as u64) << 24)
+                + ((scale as u64) << 8)
+                + nullable as u64,
         }
     }
 }
@@ -178,7 +287,9 @@ impl std::fmt::Debug for Type {
 
         // precision
         match self.r#type() {
-            Tag::Char | Tag::Numeric | Tag::VarChar => { dbg_struct.field("precision", &self.precision()); }
+            Tag::Char | Tag::Numeric | Tag::VarChar => {
+                dbg_struct.field("precision", &self.precision());
+            }
             _ => {}
         };
 
@@ -196,17 +307,13 @@ impl std::fmt::Debug for Type {
 
 impl From<u64> for Type {
     fn from(code: u64) -> Self {
-        Self {
-            code
-        }
+        Self { code }
     }
 }
 
 impl From<&u64> for Type {
     fn from(code: &u64) -> Self {
-        Self {
-            code: *code
-        }
+        Self { code: *code }
     }
 }
 
@@ -245,7 +352,10 @@ mod tests {
         assert_eq!((t.r#type(), t.precision()), (Tag::VarChar, 500));
 
         let t = Type::new_numeric(12, 2).as_nullable();
-        assert_eq!((t.r#type(), t.precision(), t.scale(), t.is_nullable()), (Tag::Numeric, 12, 2, true));
+        assert_eq!(
+            (t.r#type(), t.precision(), t.scale(), t.is_nullable()),
+            (Tag::Numeric, 12, 2, true)
+        );
 
         // encoding round trip
         assert_eq!(Type::from(u64::from(t)), t);

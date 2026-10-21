@@ -2,7 +2,7 @@ use std::error::Error;
 use std::io::Write;
 
 use crate::types::numeric::Numeric;
-use crate::types::{Tag, Type};
+use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
 /// 32-bit signed integer type.
@@ -18,13 +18,13 @@ pub struct Integer {
 impl Integer {
     /// Creates a new Integer from an i32 value.
     pub fn new(value: i32) -> Self {
-        Self {
-            value
-        }
+        Self { value }
     }
+}
 
+impl TypeTrait for Integer {
     /// Parses a string into an Integer.
-    pub fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+    fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         assert_eq!(r#type.r#type(), Tag::Integer);
 
         Ok(Self {
@@ -33,9 +33,13 @@ impl Integer {
     }
 
     /// Writes an Integer to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
         assert_eq!(r#type.r#type(), Tag::Integer);
         write!(writer, "{}", self.value)
+    }
+
+    fn matches_tag(tag: Tag) -> bool {
+        matches!(tag, Tag::Integer)
     }
 }
 
@@ -44,7 +48,7 @@ impl std::ops::Add for Integer {
 
     fn add(self, other: Self) -> Self {
         Self {
-            value: self.value.wrapping_add(other.value)
+            value: self.value.wrapping_add(other.value),
         }
     }
 }
@@ -60,7 +64,7 @@ impl std::ops::Sub for Integer {
 
     fn sub(self, other: Self) -> Self {
         Self {
-            value: self.value.wrapping_sub(other.value)
+            value: self.value.wrapping_sub(other.value),
         }
     }
 }
@@ -76,7 +80,7 @@ impl std::ops::Mul for Integer {
 
     fn mul(self, other: Self) -> Self {
         Self {
-            value: self.value.wrapping_mul(other.value)
+            value: self.value.wrapping_mul(other.value),
         }
     }
 }
@@ -92,7 +96,7 @@ impl std::ops::Div for Integer {
 
     fn div(self, other: Self) -> Self {
         Self {
-            value: self.value.wrapping_div(other.value)
+            value: self.value.wrapping_div(other.value),
         }
     }
 }

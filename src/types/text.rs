@@ -5,7 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::ptr::NonNull;
 
-use crate::types::{Tag, Type};
+use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
 /// Maximum number of bytes stored inline.
@@ -32,36 +32,6 @@ unsafe impl Send for Text {}
 unsafe impl Sync for Text {}
 
 impl Text {
-    /// Parses a string into a Text.
-    pub fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert!(matches!(r#type.r#type(), Tag::Char | Tag::VarChar | Tag::Text));
-
-        let bytes = r#in.as_bytes();
-        let len: u32 = bytes.len().try_into().map_err(|_| "maximum length exceeded for text type")?;
-
-        if len <= INLINE_LEN {
-            let mut data = [0; INLINE_LEN as usize];
-            data[..bytes.len()].copy_from_slice(bytes);
-            return Ok(Self {
-                len,
-                prefix: data[..4].try_into().unwrap(),
-                suffix: Suffix { inline: data[4..].try_into().unwrap() },
-            });
-        }
-
-        Ok(Self {
-            len,
-            prefix: bytes[..4].try_into().unwrap(),
-            suffix: Suffix { ptr: Self::alloc_copy(bytes) },
-        })
-    }
-
-    /// Writes a Text to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
-        assert!(matches!(r#type.r#type(), Tag::Char | Tag::VarChar | Tag::Text));
-        writer.write_all(self.as_bytes())
-    }
-
     /// Returns the length in bytes.
     pub fn len(&self) -> usize {
         self.len as usize
@@ -81,7 +51,9 @@ impl Text {
     pub fn as_bytes(&self) -> &[u8] {
         if self.is_inline() {
             // prefix and suffix are contiguous; derive the pointer from self to cover both fields
-            unsafe { std::slice::from_raw_parts((self as *const Self as *const u8).add(4), self.len()) }
+            unsafe {
+                std::slice::from_raw_parts((self as *const Self as *const u8).add(4), self.len())
+            }
         } else {
             unsafe { std::slice::from_raw_parts(self.suffix.ptr.as_ptr(), self.len()) }
         }
@@ -121,12 +93,66 @@ impl Text {
     }
 }
 
+impl TypeTrait for Text {
+    /// Parses a string into a Text.
+    fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+        assert!(matches!(
+            r#type.r#type(),
+            Tag::Char | Tag::VarChar | Tag::Text
+        ));
+
+        let bytes = r#in.as_bytes();
+        let len: u32 = bytes
+            .len()
+            .try_into()
+            .map_err(|_| "maximum length exceeded for text type")?;
+
+        if len <= INLINE_LEN {
+            let mut data = [0; INLINE_LEN as usize];
+            data[..bytes.len()].copy_from_slice(bytes);
+            return Ok(Self {
+                len,
+                prefix: data[..4].try_into().unwrap(),
+                suffix: Suffix {
+                    inline: data[4..].try_into().unwrap(),
+                },
+            });
+        }
+
+        Ok(Self {
+            len,
+            prefix: bytes[..4].try_into().unwrap(),
+            suffix: Suffix {
+                ptr: Self::alloc_copy(bytes),
+            },
+        })
+    }
+
+    /// Writes a Text to the output writer.
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert!(matches!(
+            r#type.r#type(),
+            Tag::Char | Tag::VarChar | Tag::Text
+        ));
+        writer.write_all(self.as_bytes())
+    }
+    fn matches_tag(tag: Tag) -> bool {
+        matches!(tag, Tag::Text | Tag::VarChar | Tag::Char)
+    }
+
+    fn as_bytes(&self) -> &[u8] {
+        self.as_bytes()
+    }
+}
+
 impl Clone for Text {
     fn clone(&self) -> Self {
         let suffix = if self.is_inline() {
             self.suffix
         } else {
-            Suffix { ptr: Self::alloc_copy(self.as_bytes()) }
+            Suffix {
+                ptr: Self::alloc_copy(self.as_bytes()),
+            }
         };
 
         Self {
@@ -141,7 +167,8 @@ impl Drop for Text {
     fn drop(&mut self) {
         if !self.is_inline() {
             // SAFETY: the pointer comes from a leaked Box<[u8]> of this length
-            let slice = std::ptr::slice_from_raw_parts_mut(unsafe { self.suffix.ptr.as_ptr() }, self.len());
+            let slice =
+                std::ptr::slice_from_raw_parts_mut(unsafe { self.suffix.ptr.as_ptr() }, self.len());
             drop(unsafe { Box::from_raw(slice) });
         }
     }
@@ -172,7 +199,10 @@ impl Ord for Text {
     /// Compares byte-wise. The prefix decides unless it is equal, which only holds because there are no collations.
     fn cmp(&self, other: &Self) -> Ordering {
         // zero padding never sorts after a real byte; equal prefixes fall back to the full comparison
-        let (l, r) = (u32::from_be_bytes(self.prefix), u32::from_be_bytes(other.prefix));
+        let (l, r) = (
+            u32::from_be_bytes(self.prefix),
+            u32::from_be_bytes(other.prefix),
+        );
         if l != r {
             return l.cmp(&r);
         }
@@ -232,7 +262,13 @@ mod tests {
 
     #[test]
     fn test_accessors() {
-        for s in ["", "abc", "hello world!", "hello world!!", "this is a much longer string"] {
+        for s in [
+            "",
+            "abc",
+            "hello world!",
+            "hello world!!",
+            "this is a much longer string",
+        ] {
             let t = text(s);
             assert_eq!(t.len(), s.len());
             assert_eq!(t.is_empty(), s.is_empty());
@@ -254,7 +290,12 @@ mod tests {
 
     #[test]
     fn test_clone() {
-        for s in ["", "short", "hello world!", "this is a long string on the heap"] {
+        for s in [
+            "",
+            "short",
+            "hello world!",
+            "this is a long string on the heap",
+        ] {
             let t = text(s);
             let c = t.clone();
             drop(t);
@@ -324,8 +365,24 @@ mod tests {
 
         // Test agreement with byte-wise ordering, including prefix edge cases
         let strings = [
-            "", "\0", "a", "a\0", "a\0b", "ab", "abc", "abcd", "abcd\0", "abcde", "abce", "b",
-            "\u{7f}", "ä", "hello world!", "hello world!!", "hello world, long a", "hello world, long b",
+            "",
+            "\0",
+            "a",
+            "a\0",
+            "a\0b",
+            "ab",
+            "abc",
+            "abcd",
+            "abcd\0",
+            "abcde",
+            "abce",
+            "b",
+            "\u{7f}",
+            "ä",
+            "hello world!",
+            "hello world!!",
+            "hello world, long a",
+            "hello world, long b",
         ];
         for l in strings {
             for r in strings {
@@ -352,13 +409,25 @@ mod tests {
 
         // Test that different texts have different hashes (usually)
         let t3 = Text::input("world", Type::new_text()).unwrap();
-        assert_ne!(hash(&t1), hash(&t3), "Different texts should usually have different hashes");
+        assert_ne!(
+            hash(&t1),
+            hash(&t3),
+            "Different texts should usually have different hashes"
+        );
 
         // Test with heap-allocated strings
         let t4 = Text::input("this is a long string for testing", Type::new_text()).unwrap();
         let t5 = Text::input("this is a long string for testing", Type::new_text()).unwrap();
-        assert_eq!(hash(&t4), hash(&t5), "Equal heap-allocated texts should have equal hashes");
-        assert_eq!(hash(&t4), hash(&t4.clone()), "Clones should have equal hashes");
+        assert_eq!(
+            hash(&t4),
+            hash(&t5),
+            "Equal heap-allocated texts should have equal hashes"
+        );
+        assert_eq!(
+            hash(&t4),
+            hash(&t4.clone()),
+            "Clones should have equal hashes"
+        );
 
         // Test using Text in a HashSet
         let mut set = HashSet::new();
@@ -374,6 +443,10 @@ mod tests {
         map.insert(Text::input("key2", Type::new_text()).unwrap(), 100);
 
         let lookup_key = Text::input("key1", Type::new_text()).unwrap();
-        assert_eq!(map.get(&lookup_key), Some(&42), "Should be able to lookup values in HashMap");
+        assert_eq!(
+            map.get(&lookup_key),
+            Some(&42),
+            "Should be able to lookup values in HashMap"
+        );
     }
 }

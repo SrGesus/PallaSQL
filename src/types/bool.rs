@@ -1,7 +1,7 @@
 use std::error::Error;
 use std::io::Write;
 
-use crate::types::{Tag, Type};
+use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
 /// Boolean type.
@@ -17,15 +17,21 @@ pub struct Bool {
 impl Bool {
     /// Creates a new Bool from a bool value.
     pub fn new(value: bool) -> Self {
-        Self {
-            value
-        }
+        Self { value }
     }
+}
 
+impl From<Bool> for bool {
+    fn from(value: Bool) -> Self {
+        value.value
+    }
+}
+
+impl TypeTrait for Bool {
     /// Parses a string into a Bool.
     ///
     /// Accepts true/false, t/f, yes/no, y/n, and 1/0 like PostgreSQL, ignoring case and surrounding whitespace.
-    pub fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+    fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         assert_eq!(r#type.r#type(), Tag::Bool);
 
         let value = match r#in.trim().to_ascii_lowercase().as_str() {
@@ -34,21 +40,17 @@ impl Bool {
             _ => return Err(format!("invalid input syntax for type boolean: \"{}\"", r#in).into()),
         };
 
-        Ok(Self {
-            value,
-        })
+        Ok(Self { value })
     }
 
     /// Writes a Bool to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
         assert_eq!(r#type.r#type(), Tag::Bool);
         write!(writer, "{}", self.value)
     }
-}
 
-impl From<Bool> for bool {
-    fn from(value: Bool) -> Self {
-        value.value
+    fn matches_tag(tag: Tag) -> bool {
+        matches!(tag, Tag::Bool)
     }
 }
 

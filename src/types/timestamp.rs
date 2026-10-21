@@ -1,7 +1,7 @@
+use crate::types::{Tag, Type, TypeTrait};
+use crate::util::io::Output;
 use std::error::Error;
 use std::io::Write;
-use crate::types::{Tag, Type};
-use crate::util::io::Output;
 
 /// Timestamp type for storing date/time values.
 ///
@@ -16,13 +16,13 @@ pub struct Timestamp {
 impl Timestamp {
     /// Creates a new Timestamp from an i64 value.
     pub fn new(value: i64) -> Self {
-        Self {
-            value
-        }
+        Self { value }
     }
+}
 
+impl TypeTrait for Timestamp {
     /// Parses a string into a Timestamp.
-    pub fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+    fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         assert_eq!(r#type.r#type(), Tag::Timestamp);
 
         Ok(Self {
@@ -31,9 +31,13 @@ impl Timestamp {
     }
 
     /// Writes a Timestamp to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
         assert_eq!(r#type.r#type(), Tag::Timestamp);
         write!(writer, "{}", self.value)
+    }
+
+    fn matches_tag(tag: Tag) -> bool {
+        matches!(tag, Tag::Timestamp)
     }
 }
 
