@@ -90,7 +90,8 @@ impl TPCC {
 
         let mut nu_rng = rand::rng();
         let mut nu_rand = |a, x, y| {
-            (((nu_rng.random_range(0..a + 1) | nu_rng.random_range(x..y + 1)) + 42) % (y - x + 1)) + x
+            (((nu_rng.random_range(0..a + 1) | nu_rng.random_range(x..y + 1)) + 42) % (y - x + 1))
+                + x
         };
 
         let w_id = Integer::new(rng.random_range(1i32..(WAREHOUSES + 1) as i32));
@@ -122,7 +123,17 @@ impl TPCC {
         let mut tables = vec![];
 
         let now = Instant::now();
-        TPCC::new_order(&mut tables, w_id, d_id, c_id, ol_cnt, &supware, &itemid, &qty, ts)?;
+        TPCC::new_order(
+            &mut tables,
+            w_id,
+            d_id,
+            c_id,
+            ol_cnt,
+            &supware,
+            &itemid,
+            &qty,
+            ts,
+        )?;
         let elapsed = now.elapsed();
 
         Ok(elapsed)
@@ -130,7 +141,17 @@ impl TPCC {
 
     /// Executes a New Order transaction.
     #[allow(clippy::too_many_arguments)]
-    fn new_order(tables: &mut [Table], w_id: Integer, d_id: Integer, c_id: Integer, items: Integer, supware: &[Integer; 15], itemid: &[Integer; 15], qty: &[Integer; 15], datetime: Timestamp) -> Result<(), Box<dyn Error>> {
+    fn new_order(
+        tables: &mut [Table],
+        w_id: Integer,
+        d_id: Integer,
+        c_id: Integer,
+        items: Integer,
+        supware: &[Integer; 15],
+        itemid: &[Integer; 15],
+        qty: &[Integer; 15],
+        datetime: Timestamp,
+    ) -> Result<(), Box<dyn Error>> {
         // TODO: Implement the New Order transaction. You are allowed to modify the tables argument if you want, e.g., replace it with one mutable reference per column (for column-store).
         todo!()
     }
@@ -159,11 +180,12 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     let throughput = TRANSACTIONS as f64 / elapsed.as_secs_f64();
     let elapsed = elapsed.as_millis();
-    println!("Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!");
+    println!(
+        "Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!"
+    );
 
     Ok(())
 }
-
 
 #[cfg(test)]
 mod tests {

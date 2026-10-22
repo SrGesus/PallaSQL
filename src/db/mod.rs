@@ -5,8 +5,10 @@
 use std::collections::HashMap;
 use std::error::Error;
 
-use crate::types::Type;
 use crate::parser::ast::Table as ASTTable;
+use crate::types::Type;
+
+pub mod table;
 
 /// Main database structure containing schema information and data.
 #[derive(Default)]
@@ -35,13 +37,6 @@ pub struct Column {
     /// Whether the column is (part of) a primary key
     pub primary_key: bool,
     // TODO: Add field for data (if column-store)
-}
-
-impl Drop for Column {
-    fn drop(&mut self) {
-        // TODO: Free column-store data (or implement this for Table if row-store)
-        todo!()
-    }
 }
 
 impl Database {

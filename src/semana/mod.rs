@@ -55,18 +55,20 @@ impl SemanticAnalysis<'_> {
     /// - Columns are declared NOT NULL
     /// - Data types are valid and supported
     /// - Primary key references valid columns
-    fn analyze_create_stmt(&self, stmt: &ast::CreateTable) -> Result<CreateStatement, Box<dyn Error>> {
+    fn analyze_create_stmt(
+        &self,
+        stmt: &ast::CreateTable,
+    ) -> Result<CreateStatement, Box<dyn Error>> {
         // TODO: Implement validation logic for CREATE TABLE statements
 
         todo!()
     }
 }
 
-
 #[cfg(test)]
 mod tests {
-    use crate::parser::Parser;
     use super::*;
+    use crate::parser::Parser;
 
     /// Parses the input and analyzes its first statement.
     fn analyze(db: &Database, input: &str) -> Result<Box<dyn Statement>, Box<dyn Error>> {
@@ -88,14 +90,26 @@ mod tests {
         let mut db = Database::default();
 
         analyze(&db, "create table foo ();").unwrap();
-        analyze(&db, "create table foo (a integer not null, b integer not null, primary key (a));").unwrap();
+        analyze(
+            &db,
+            "create table foo (a integer not null, b integer not null, primary key (a));",
+        )
+        .unwrap();
 
         // attributes must be declared not null
         analyze(&db, "create table foo (a integer);").unwrap_err();
         // attributes must not be declared twice
-        analyze(&db, "create table foo (a integer not null, a integer not null);").unwrap_err();
+        analyze(
+            &db,
+            "create table foo (a integer not null, a integer not null);",
+        )
+        .unwrap_err();
         // primary keys must reference declared attributes
-        analyze(&db, "create table foo (a integer not null, primary key (b));").unwrap_err();
+        analyze(
+            &db,
+            "create table foo (a integer not null, primary key (b));",
+        )
+        .unwrap_err();
         // tables must exist to copy data into them
         analyze(&db, "copy foo from 'foo.tbl';").unwrap_err();
 
