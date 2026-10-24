@@ -22,27 +22,27 @@ pub struct AST {
 pub struct Foo {
     /// Name of the foo declaration
     pub name: String,
-    /// List of member fields with their types
-    pub members: Vec<Member>,
+    // /// List of member fields with their types
+    // pub members: Vec<Member>,
 }
 
-/// AST node for a member field within a Foo declaration.
-#[derive(Debug)]
-pub struct Member {
-    /// Name of the member field
-    pub name: String,
-    /// Type of the member field
-    pub r#type: Type,
-}
+// /// AST node for a member field within a Foo declaration.
+// #[derive(Debug)]
+// pub struct Member {
+//     /// Name of the member field
+//     pub name: String,
+//     /// Type of the member field
+//     pub r#type: Type,
+// }
 
-/// AST representation of data types in the toy format.
-#[derive(Debug)]
-pub enum Type {
-    /// Integer type
-    Integer,
-    /// Fixed-length character type with specified length
-    Char(u64),
-}
+// /// AST representation of data types in the toy format.
+// #[derive(Debug)]
+// pub enum Type {
+//     /// Integer type
+//     Integer,
+//     /// Fixed-length character type with specified length
+//     Char(u64),
+// }
 
 // ============================================================================
 // SQL AST Nodes
@@ -83,6 +83,8 @@ pub struct Column {
     pub id: String,
     /// Type of the column
     pub r#type: crate::types::Type,
+    ///
+    pub primary_key: bool,
 }
 
 /// AST node for COPY TABLE statements.

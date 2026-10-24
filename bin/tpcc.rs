@@ -777,38 +777,47 @@ impl TPCC {
                 ast::Column {
                     id: "w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_name".to_string(),
                     r#type: Type::new_varchar(10),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_street_1".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_street_2".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_city".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_state".to_string(),
                     r#type: Type::new_char(2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_zip".to_string(),
                     r#type: Type::new_char(9),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_tax".to_string(),
                     r#type: Type::new_numeric(4, 4),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "w_ytd".to_string(),
                     r#type: Type::new_numeric(12, 2),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -821,46 +830,57 @@ impl TPCC {
                 ast::Column {
                     id: "d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_name".to_string(),
                     r#type: Type::new_varchar(10),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_street_1".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_street_2".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_city".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_state".to_string(),
                     r#type: Type::new_char(2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_zip".to_string(),
                     r#type: Type::new_char(9),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_tax".to_string(),
                     r#type: Type::new_numeric(4, 4),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_ytd".to_string(),
                     r#type: Type::new_numeric(12, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "d_next_o_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -877,86 +897,107 @@ impl TPCC {
                 ast::Column {
                     id: "c_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_first".to_string(),
                     r#type: Type::new_varchar(16),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_middle".to_string(),
                     r#type: Type::new_char(2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_last".to_string(),
                     r#type: Type::new_varchar(16),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_street_1".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_street_2".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_city".to_string(),
                     r#type: Type::new_varchar(20),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_state".to_string(),
                     r#type: Type::new_char(2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_zip".to_string(),
                     r#type: Type::new_char(9),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_phone".to_string(),
                     r#type: Type::new_char(16),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_since".to_string(),
                     r#type: Type::new_timestamp(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_credit".to_string(),
                     r#type: Type::new_char(2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_credit_lim".to_string(),
                     r#type: Type::new_numeric(12, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_discount".to_string(),
                     r#type: Type::new_numeric(4, 4),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_balance".to_string(),
                     r#type: Type::new_numeric(12, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_ytd_paymenr".to_string(),
                     r#type: Type::new_numeric(12, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_payment_cnt".to_string(),
                     r#type: Type::new_numeric(4, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_delivery_cnt".to_string(),
                     r#type: Type::new_numeric(4, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "c_data".to_string(),
                     r#type: Type::new_varchar(500),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -969,34 +1010,42 @@ impl TPCC {
                 ast::Column {
                     id: "h_c_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_c_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_c_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_date".to_string(),
                     r#type: Type::new_timestamp(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_amount".to_string(),
                     r#type: Type::new_numeric(6, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "h_data".to_string(),
                     r#type: Type::new_varchar(24),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -1013,14 +1062,17 @@ impl TPCC {
                 ast::Column {
                     id: "no_o_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "no_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "no_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -1037,34 +1089,42 @@ impl TPCC {
                 ast::Column {
                     id: "o_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_c_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_entry_d".to_string(),
                     r#type: Type::new_timestamp(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_carrier_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_ol_cnt".to_string(),
                     r#type: Type::new_numeric(2, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "o_all_local".to_string(),
                     r#type: Type::new_numeric(1, 0),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -1082,42 +1142,52 @@ impl TPCC {
                 ast::Column {
                     id: "ol_o_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_d_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_number".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_i_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_supply_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_delivery_d".to_string(),
                     r#type: Type::new_timestamp(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_quantity".to_string(),
                     r#type: Type::new_numeric(2, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_amount".to_string(),
                     r#type: Type::new_numeric(6, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "ol_dist_info".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -1130,22 +1200,27 @@ impl TPCC {
                 ast::Column {
                     id: "i_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "i_im_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "i_name".to_string(),
                     r#type: Type::new_varchar(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "i_price".to_string(),
                     r#type: Type::new_numeric(5, 2),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "i_data".to_string(),
                     r#type: Type::new_varchar(50),
+                    primary_key: false,
                 },
             ],
         })?;
@@ -1158,70 +1233,87 @@ impl TPCC {
                 ast::Column {
                     id: "s_i_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_w_id".to_string(),
                     r#type: Type::new_integer(),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_quantity".to_string(),
                     r#type: Type::new_numeric(4, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_01".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_02".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_03".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_04".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_05".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_06".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_07".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_08".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_09".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_dist_10".to_string(),
                     r#type: Type::new_char(24),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_ytd".to_string(),
                     r#type: Type::new_numeric(8, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_order_cnt".to_string(),
                     r#type: Type::new_numeric(4, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_remote_cnt".to_string(),
                     r#type: Type::new_numeric(4, 0),
+                    primary_key: false,
                 },
                 ast::Column {
                     id: "s_data".to_string(),
                     r#type: Type::new_varchar(50),
+                    primary_key: false,
                 },
             ],
         })?;

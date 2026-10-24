@@ -219,6 +219,13 @@ impl Type {
         }
     }
 
+    /// Returns a not nullable version of this type.
+    pub const fn as_not_nullable(&self) -> Self {
+        Self {
+            code: self.code & (u64::MAX - 1),
+        }
+    }
+
     /// Returns the type tag for this type.
     pub const fn r#type(&self) -> Tag {
         unsafe { std::mem::transmute((self.code >> 56) as u8) }
