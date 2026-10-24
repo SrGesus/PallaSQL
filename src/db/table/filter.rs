@@ -20,7 +20,7 @@ pub enum Filter<TT> {
     NR(TT, TT),
 }
 
-impl<'a, TT: ToType<'a>> Filter<TT> {
+impl<TT: ToType> Filter<TT> {
     fn eq<T: TypeTrait>(
         equal_to: TT,
         r#type: Type,

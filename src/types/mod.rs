@@ -72,25 +72,23 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
     fn matches_tag(tag: Tag) -> bool;
 }
 
-pub trait ToType<'a> {
+pub trait ToType {
     /// Either parses, clones, or casts to desired Type
     fn to_type<T: TypeTrait>(self, r#type: Type) -> T;
-
-    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T;
 }
 
-impl<'a> ToType<'a> for &'a str {
+pub trait AsType<'a>: 'a + Copy {
+    fn as_type<T: TypeTrait>(self) -> &'a T;
+}
+
+impl ToType for &str {
     fn to_type<T: TypeTrait>(self, r#type: Type) -> T {
         // Parse string
         T::input(self, r#type).unwrap()
     }
-
-    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
-        panic!("Called as_type on a &str - Not Implemented");
-    }
 }
 
-impl<'a> ToType<'a> for &'a [u8] {
+impl ToType for &[u8] {
     fn to_type<T: TypeTrait>(self, _type: Type) -> T {
         debug_assert_eq!(size_of::<T>(), self.len());
         debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
@@ -98,8 +96,10 @@ impl<'a> ToType<'a> for &'a [u8] {
         // Clone this
         unsafe { &*(self.as_ptr() as *const T) }.clone()
     }
+}
 
-    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
+impl<'a> AsType<'a> for &'a [u8] {
+    fn as_type<T: TypeTrait>(self) -> &'a T {
         debug_assert_eq!(size_of::<T>(), self.len());
         debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
 
@@ -107,7 +107,7 @@ impl<'a> ToType<'a> for &'a [u8] {
     }
 }
 
-impl<'a, T2: TypeTrait> ToType<'a> for &'a T2 {
+impl<T2: TypeTrait> ToType for &T2 {
     fn to_type<T: TypeTrait>(self, _type: Type) -> T {
         assert_eq!(size_of::<T>(), size_of::<T2>());
         assert_eq!(align_of::<T>(), align_of::<T2>());
@@ -117,8 +117,10 @@ impl<'a, T2: TypeTrait> ToType<'a> for &'a T2 {
         // std::mem::forget(self); // Stop value from being dropped
         new
     }
+}
 
-    fn as_type<T: TypeTrait>(self, r#type: Type) -> &'a T {
+impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
+    fn as_type<T: TypeTrait>(self) -> &'a T {
         assert_eq!(size_of::<T>(), size_of::<T2>());
         assert_eq!(align_of::<T>(), align_of::<T2>());
 
@@ -264,6 +266,17 @@ impl Type {
             Tag::Numeric => align_of::<Numeric>(),
             Tag::Char | Tag::Text | Tag::VarChar => align_of::<Text>(),
             Tag::Timestamp => align_of::<Timestamp>(),
+        }
+    }
+
+    pub fn to_bytes<'a>(&self, val: impl AsType<'a>) -> &'a [u8] {
+        use prelude::*;
+        match self.r#type() {
+            Tag::Bool => val.as_type::<Bool>().as_bytes(),
+            Tag::Integer => val.as_type::<Integer>().as_bytes(),
+            Tag::Numeric => val.as_type::<Numeric>().as_bytes(),
+            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes(),
+            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes(),
         }
     }
 

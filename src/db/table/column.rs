@@ -5,7 +5,7 @@ use std::{mem::MaybeUninit, slice::SliceIndex};
 
 use crate::{
     db::table::filter::Filter,
-    types::{ToType, Type, TypeTrait, prelude::*},
+    types::{AsType as _, ToType, Type, TypeTrait, prelude::*},
 };
 
 /// Represents a Column Segment
@@ -248,19 +248,27 @@ impl<const LEN: usize> Column<LEN> {
     }
 
     pub fn get<T: TypeTrait>(&self, row_id: usize) -> &T {
-        let r#type = self.r#type();
         match self {
-            Column::Bool(c) => c.get(row_id).as_type(r#type),
-            Column::Integer(c) => c.get(row_id).as_type(r#type),
-            Column::Numeric(c) => c.get(row_id).as_type(r#type),
-            Column::Text(c) => c.get(row_id).as_type(r#type),
-            Column::Timestamp(c) => c.get(row_id).as_type(r#type),
-            _ => todo!(),
+            Column::Bool(c) => c.get(row_id).as_type(),
+            Column::Integer(c) => c.get(row_id).as_type(),
+            Column::Numeric(c) => c.get(row_id).as_type(),
+            Column::Text(c) => c.get(row_id).as_type(),
+            Column::Timestamp(c) => c.get(row_id).as_type(),
+        }
+    }
+
+    pub fn get_bytes(&self, row_id: usize) -> &[u8] {
+        match self {
+            Column::Bool(c) => c.get(row_id).as_bytes(),
+            Column::Integer(c) => c.get(row_id).as_bytes(),
+            Column::Numeric(c) => c.get(row_id).as_bytes(),
+            Column::Text(c) => c.get(row_id).as_bytes(),
+            Column::Timestamp(c) => c.get(row_id).as_bytes(),
         }
     }
 
     /// Push values into column
-    pub fn push<'a>(&mut self, values: impl ExactSizeIterator<Item: ToType<'a>>) {
+    pub fn push(&mut self, values: impl ExactSizeIterator<Item: ToType>) {
         let r#type = self.r#type();
         match self {
             Column::Bool(c) => c.push(values.map(|v| v.to_type(r#type))),
@@ -271,7 +279,7 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn update<'a>(&mut self, row_id: usize, value: impl ToType<'a>) {
+    pub fn update(&mut self, row_id: usize, value: impl ToType) {
         let r#type = self.r#type();
         match self {
             Column::Bool(c) => c.update(row_id, value.to_type(r#type)),
@@ -282,7 +290,7 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn scan<'a>(&mut self, filter: Filter<impl ToType<'a>>) -> Vec<usize> {
+    pub fn scan(&mut self, filter: Filter<impl ToType>) -> Vec<usize> {
         match self {
             Column::Bool(c) => filter.scan(c),
             Column::Integer(c) => filter.scan(c),
@@ -295,7 +303,7 @@ impl<const LEN: usize> Column<LEN> {
     pub fn seek<'a>(
         &mut self,
         row_ids: impl Iterator<Item = usize>,
-        filter: Filter<impl ToType<'a>>,
+        filter: Filter<impl ToType>,
     ) -> Vec<usize> {
         match self {
             Column::Bool(c) => filter.seek(row_ids, c),
