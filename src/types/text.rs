@@ -94,9 +94,10 @@ impl Text {
 }
 
 impl TypeTrait for Text {
+    #[hotpath::measure]
     /// Parses a string into a Text.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert!(matches!(
+        debug_assert!(matches!(
             r#type.r#type(),
             Tag::Char | Tag::VarChar | Tag::Text
         ));
@@ -140,7 +141,7 @@ impl TypeTrait for Text {
         matches!(tag, Tag::Text | Tag::VarChar | Tag::Char)
     }
 
-    fn as_bytes(&self) -> &[u8] {
+    fn as_bytes_content(&self) -> &[u8] {
         self.as_bytes()
     }
 }

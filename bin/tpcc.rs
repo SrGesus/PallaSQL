@@ -10,12 +10,14 @@
 extern crate core;
 
 use std::error::Error;
+use std::io::Read as _;
 use std::time::{Duration, Instant};
 
+use imlab::parser::ast;
 use rand::RngExt;
 
 use imlab::db::{Database, Table};
-use imlab::types::prelude::*;
+use imlab::types::{Type, prelude::*};
 
 /// Number of warehouses in the TPC-C dataset
 const WAREHOUSES: usize = 5;
@@ -28,7 +30,7 @@ struct TPCC;
 impl TPCC {
     /// Creates the TPC-C tables specified in data/schema.sql, including their primary keys.
     fn create_tables(db: &mut Database) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::create_tables_hardcoded(db)
     }
 
     /// Loads the TPC-C tables from CSV files in the specified directory.
@@ -36,52 +38,111 @@ impl TPCC {
     /// Expected files: warehouse.tbl, district.tbl, customer.tbl, history.tbl,
     /// neworder.tbl, order.tbl, orderline.tbl, item.tbl, stock.tbl
     fn load(db: &mut Database, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_customer(
+            db.get_table_mut("customer").unwrap(),
+            &format!("{path}/tpcc_customer.tbl"),
+        )?;
+        TPCC::load_district(
+            db.get_table_mut("district").unwrap(),
+            &format!("{path}/tpcc_district.tbl"),
+        )?;
+        TPCC::load_history(
+            db.get_table_mut("history").unwrap(),
+            &format!("{path}/tpcc_history.tbl"),
+        )?;
+        TPCC::load_item(
+            db.get_table_mut("item").unwrap(),
+            &format!("{path}/tpcc_item.tbl"),
+        )?;
+        TPCC::load_neworder(
+            db.get_table_mut("neworder").unwrap(),
+            &format!("{path}/tpcc_neworder.tbl"),
+        )?;
+        TPCC::load_order(
+            db.get_table_mut("order").unwrap(),
+            &format!("{path}/tpcc_order.tbl"),
+        )?;
+        TPCC::load_orderline(
+            db.get_table_mut("orderline").unwrap(),
+            &format!("{path}/tpcc_orderline.tbl"),
+        )?;
+        TPCC::load_stock(
+            db.get_table_mut("stock").unwrap(),
+            &format!("{path}/tpcc_stock.tbl"),
+        )?;
+        TPCC::load_warehouse(
+            db.get_table_mut("warehouse").unwrap(),
+            &format!("{path}/tpcc_warehouse.tbl"),
+        )?;
+
+        Ok(())
+    }
+
+    fn read_file(path: &str, res: usize) -> Result<String, Box<dyn Error>> {
+        let mut file = std::fs::File::open(path)?;
+
+        let mut buf = Vec::with_capacity(res);
+        file.read_to_end(&mut buf).unwrap();
+        Ok(unsafe { String::from_utf8_unchecked(buf) })
+    }
+
+    fn load_table(table: &mut Table, path: &str, res: usize) -> Result<(), Box<dyn Error>> {
+        use std::time::Instant;
+        let now = Instant::now();
+
+        let contents = TPCC::read_file(path, res)?;
+
+        table.push_rows(contents.lines().map(|line| line.split('|')));
+
+        let elapsed = now.elapsed();
+        println!("{} | {:.2?}", table.id, elapsed);
+
+        Ok(())
     }
 
     /// Loads customer table data from customer.tbl file.
     fn load_customer(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 83_020_400)
     }
 
     /// Loads district table data from district.tbl file.
     fn load_district(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 4_834)
     }
 
     /// Loads history table data from history.tbl file.
     fn load_history(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 6_125_211)
     }
 
     /// Loads item table data from item.tbl file.
     fn load_item(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 7_412_275)
     }
 
     /// Loads neworder table data from neworder.tbl file.
     fn load_neworder(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 409_500)
     }
 
     /// Loads order table data from order.tbl file.
     fn load_order(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 3_439_898)
     }
 
     /// Loads orderline table data from orderline.tbl file.
     fn load_orderline(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 77_902_465)
     }
 
     /// Loads stock table data from stock.tbl file.
     fn load_stock(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 151_935_016)
     }
 
     /// Loads warehouse table data from warehouse.tbl file.
     fn load_warehouse(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        todo!()
+        TPCC::load_table(table, path, 439)
     }
 
     /// Generates and executes a random New Order transaction.
@@ -158,6 +219,7 @@ impl TPCC {
 }
 
 /// Main entry point for the TPC-C benchmark program.
+#[hotpath::main]
 pub fn main() -> Result<(), Box<dyn Error>> {
     // number of transactions to execute
     const TRANSACTIONS: usize = 1_000_000;
@@ -173,61 +235,113 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     println!("Loaded TPC-C data in {}ms", elapsed.as_millis());
 
-    let mut elapsed = Duration::default();
-    for _ in 0..TRANSACTIONS {
-        elapsed += TPCC::random_new_order(&mut db)?;
-    }
+    // let mut elapsed = Duration::default();
+    // for _ in 0..TRANSACTIONS {
+    //     elapsed += TPCC::random_new_order(&mut db)?;
+    // }
 
-    let throughput = TRANSACTIONS as f64 / elapsed.as_secs_f64();
-    let elapsed = elapsed.as_millis();
-    println!(
-        "Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!"
-    );
+    // let throughput = TRANSACTIONS as f64 / elapsed.as_secs_f64();
+    // let elapsed = elapsed.as_millis();
+    // println!(
+    //     "Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!"
+    // );
 
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
+    use imlab::{db::filter::Filter, types::TypeTrait as _};
+
     use super::*;
 
     #[test]
     fn create_tables() {
-        // todo: create the tables and assert that they exist with the following number of columns
-        //  - customer:  21 columns
-        //  - district:  11 columns
-        //  - history:    8 columns
-        //  - item:       5 columns
-        //  - neworder:   3 columns
-        //  - order:      8 columns
-        //  - orderline: 10 columns
-        //  - stock:     17 columns
-        //  - warehouse:  9 columns
+        let mut db = Database::default();
 
-        todo!()
+        // create the tables
+        TPCC::create_tables(&mut db).unwrap();
+
+        // assert that they exist with the following number of columns
+        for (t, c) in [
+            ("customer", 21),
+            ("district", 11),
+            ("history", 8),
+            ("item", 5),
+            ("neworder", 3),
+            ("order", 8),
+            ("orderline", 10),
+            ("stock", 17),
+            ("warehouse", 9),
+        ] {
+            assert_eq!(c, db.get_table(t).unwrap().cols.len());
+        }
     }
 
     #[test]
     // not tested with CI as it needs the TPC-C data
     fn load() {
-        // todo: create the tables, load the data, and assert that you loaded all tuples
-        //  - customer:   150000 tuples
-        //  - district:       50 tuples
-        //  - history:    150000 tuples
-        //  - item:       100000 tuples
-        //  - neworder:    45000 tuples
-        //  - order:      150000 tuples
-        //  - orderline: 1425564 tuples
-        //  - stock:      500000 tuples
-        //  - warehouse:       5 tuples
+        // create the tables
+        let mut db = Database::default();
+        TPCC::create_tables(&mut db).unwrap();
 
-        // todo: look up [no_o_id = 2101, no_d_id = 1, no_w_id = 4] in neworder
+        // load the data
+        TPCC::load(&mut db, "./data/tpcc").unwrap();
 
-        // todo: assert that o_ol_cnt = 14 for [o_id = 2101, o_d_id = 1, o_w_id = 4] in order
+        // assert loaded all tuples
+        for (t, c) in [
+            ("customer", 150000),
+            ("district", 50),
+            ("history", 150000),
+            ("item", 100000),
+            ("neworder", 45000),
+            ("order", 150000),
+            ("orderline", 1425564),
+            ("stock", 500000),
+            ("warehouse", 5),
+        ] {
+            assert_eq!(c, db.get_table(t).unwrap().count());
+        }
 
-        // todo: assert that [no_o_id = 3001, no_d_id = 1, no_w_id = 4] is not in neworder yet
+        let table_no = db.get_table("neworder").unwrap();
+        // look up [no_o_id = 2101, no_d_id = 1, no_w_id = 4] in neworder
+        let row_ids = table_no.rowid_where(
+            [
+                ("no_o_id", Filter::Eq(&Integer::new(2101))),
+                ("no_d_id", Filter::Eq(&Integer::new(1))),
+                ("no_w_id", Filter::Eq(&Integer::new(4))),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(vec![0], row_ids);
 
-        todo!()
+        // assert that o_ol_cnt = 14 for [o_id = 2101, o_d_id = 1, o_w_id = 4] in order
+        let table_order = db.get_table("order").unwrap();
+        let row_id = *table_order
+            .rowid_where(
+                [
+                    ("o_id", Filter::Eq(&Integer::new(2101))),
+                    ("o_d_id", Filter::Eq(&Integer::new(1))),
+                    ("o_w_id", Filter::Eq(&Integer::new(4))),
+                ]
+                .into_iter(),
+            )
+            .get(0)
+            .unwrap();
+        let cnt: Numeric = *table_order.get("o_ol_cnt").unwrap().get(row_id);
+        // Numeric is scale 0 so can be directly parsed
+        assert_eq!(Numeric::new(14), cnt);
+
+        // assert that [no_o_id = 3001, no_d_id = 1, no_w_id = 4] is not in neworder yet
+        let row_ids = table_no.rowid_where(
+            [
+                ("no_o_id", Filter::Eq(&Integer::new(3001))),
+                ("no_d_id", Filter::Eq(&Integer::new(1))),
+                ("no_w_id", Filter::Eq(&Integer::new(4))),
+            ]
+            .into_iter(),
+        );
+        assert_eq!(Vec::<usize>::new(), row_ids);
     }
 
     #[test]
@@ -271,5 +385,468 @@ mod tests {
         //  - [s_w_id = 1, s_i_id = 8000]: 5
 
         todo!()
+    }
+}
+
+impl TPCC {
+    fn create_tables_hardcoded(db: &mut Database) -> Result<(), Box<dyn Error>> {
+        // Warehouse
+        db.create_table(ast::Table {
+            id: "warehouse".to_string(),
+            primary_key: vec!["w_id".to_string()],
+            columns: vec![
+                ast::Column {
+                    id: "w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "w_name".to_string(),
+                    r#type: Type::new_varchar(10),
+                },
+                ast::Column {
+                    id: "w_street_1".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "w_street_2".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "w_city".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "w_state".to_string(),
+                    r#type: Type::new_char(2),
+                },
+                ast::Column {
+                    id: "w_zip".to_string(),
+                    r#type: Type::new_char(9),
+                },
+                ast::Column {
+                    id: "w_tax".to_string(),
+                    r#type: Type::new_numeric(4, 4),
+                },
+                ast::Column {
+                    id: "w_ytd".to_string(),
+                    r#type: Type::new_numeric(12, 2),
+                },
+            ],
+        })?;
+
+        // District
+        db.create_table(ast::Table {
+            id: "district".to_string(),
+            primary_key: vec!["d_w_id".to_string(), "d_id".to_string()],
+            columns: vec![
+                ast::Column {
+                    id: "d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "d_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "d_name".to_string(),
+                    r#type: Type::new_varchar(10),
+                },
+                ast::Column {
+                    id: "d_street_1".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "d_street_2".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "d_city".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "d_state".to_string(),
+                    r#type: Type::new_char(2),
+                },
+                ast::Column {
+                    id: "d_zip".to_string(),
+                    r#type: Type::new_char(9),
+                },
+                ast::Column {
+                    id: "d_tax".to_string(),
+                    r#type: Type::new_numeric(4, 4),
+                },
+                ast::Column {
+                    id: "d_ytd".to_string(),
+                    r#type: Type::new_numeric(12, 2),
+                },
+                ast::Column {
+                    id: "d_next_o_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+            ],
+        })?;
+
+        // Customer
+        db.create_table(ast::Table {
+            id: "customer".to_string(),
+            primary_key: vec![
+                "c_w_id".to_string(),
+                "c_d_id".to_string(),
+                "c_id".to_string(),
+            ],
+            columns: vec![
+                ast::Column {
+                    id: "c_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "c_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "c_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "c_first".to_string(),
+                    r#type: Type::new_varchar(16),
+                },
+                ast::Column {
+                    id: "c_middle".to_string(),
+                    r#type: Type::new_char(2),
+                },
+                ast::Column {
+                    id: "c_last".to_string(),
+                    r#type: Type::new_varchar(16),
+                },
+                ast::Column {
+                    id: "c_street_1".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "c_street_2".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "c_city".to_string(),
+                    r#type: Type::new_varchar(20),
+                },
+                ast::Column {
+                    id: "c_state".to_string(),
+                    r#type: Type::new_char(2),
+                },
+                ast::Column {
+                    id: "c_zip".to_string(),
+                    r#type: Type::new_char(9),
+                },
+                ast::Column {
+                    id: "c_phone".to_string(),
+                    r#type: Type::new_char(16),
+                },
+                ast::Column {
+                    id: "c_since".to_string(),
+                    r#type: Type::new_timestamp(),
+                },
+                ast::Column {
+                    id: "c_credit".to_string(),
+                    r#type: Type::new_char(2),
+                },
+                ast::Column {
+                    id: "c_credit_lim".to_string(),
+                    r#type: Type::new_numeric(12, 2),
+                },
+                ast::Column {
+                    id: "c_discount".to_string(),
+                    r#type: Type::new_numeric(4, 4),
+                },
+                ast::Column {
+                    id: "c_balance".to_string(),
+                    r#type: Type::new_numeric(12, 2),
+                },
+                ast::Column {
+                    id: "c_ytd_paymenr".to_string(),
+                    r#type: Type::new_numeric(12, 2),
+                },
+                ast::Column {
+                    id: "c_payment_cnt".to_string(),
+                    r#type: Type::new_numeric(4, 0),
+                },
+                ast::Column {
+                    id: "c_delivery_cnt".to_string(),
+                    r#type: Type::new_numeric(4, 0),
+                },
+                ast::Column {
+                    id: "c_data".to_string(),
+                    r#type: Type::new_varchar(500),
+                },
+            ],
+        })?;
+
+        // History
+        db.create_table(ast::Table {
+            id: "history".to_string(),
+            primary_key: vec![],
+            columns: vec![
+                ast::Column {
+                    id: "h_c_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "h_c_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "h_c_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "h_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "h_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "h_date".to_string(),
+                    r#type: Type::new_timestamp(),
+                },
+                ast::Column {
+                    id: "h_amount".to_string(),
+                    r#type: Type::new_numeric(6, 2),
+                },
+                ast::Column {
+                    id: "h_data".to_string(),
+                    r#type: Type::new_varchar(24),
+                },
+            ],
+        })?;
+
+        // NewOrder
+        db.create_table(ast::Table {
+            id: "neworder".to_string(),
+            primary_key: vec![
+                "no_w_id".to_string(),
+                "no_d_id".to_string(),
+                "no_o_id".to_string(),
+            ],
+            columns: vec![
+                ast::Column {
+                    id: "no_o_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "no_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "no_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+            ],
+        })?;
+
+        // Order
+        db.create_table(ast::Table {
+            id: "order".to_string(),
+            primary_key: vec![
+                "o_w_id".to_string(),
+                "o_d_id".to_string(),
+                "o_id".to_string(),
+            ],
+            columns: vec![
+                ast::Column {
+                    id: "o_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "o_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "o_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "o_c_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "o_entry_d".to_string(),
+                    r#type: Type::new_timestamp(),
+                },
+                ast::Column {
+                    id: "o_carrier_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "o_ol_cnt".to_string(),
+                    r#type: Type::new_numeric(2, 0),
+                },
+                ast::Column {
+                    id: "o_all_local".to_string(),
+                    r#type: Type::new_numeric(1, 0),
+                },
+            ],
+        })?;
+
+        // OrderLine
+        db.create_table(ast::Table {
+            id: "orderline".to_string(),
+            primary_key: vec![
+                "ol_w_id".to_string(),
+                "ol_d_id".to_string(),
+                "ol_o_id".to_string(),
+                "ol_number".to_string(),
+            ],
+            columns: vec![
+                ast::Column {
+                    id: "ol_o_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_d_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_number".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_i_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_supply_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "ol_delivery_d".to_string(),
+                    r#type: Type::new_timestamp(),
+                },
+                ast::Column {
+                    id: "ol_quantity".to_string(),
+                    r#type: Type::new_numeric(2, 0),
+                },
+                ast::Column {
+                    id: "ol_amount".to_string(),
+                    r#type: Type::new_numeric(6, 2),
+                },
+                ast::Column {
+                    id: "ol_dist_info".to_string(),
+                    r#type: Type::new_char(24),
+                },
+            ],
+        })?;
+
+        // Item
+        db.create_table(ast::Table {
+            id: "item".to_string(),
+            primary_key: vec!["i_id".to_string()],
+            columns: vec![
+                ast::Column {
+                    id: "i_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "i_im_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "i_name".to_string(),
+                    r#type: Type::new_varchar(24),
+                },
+                ast::Column {
+                    id: "i_price".to_string(),
+                    r#type: Type::new_numeric(5, 2),
+                },
+                ast::Column {
+                    id: "i_data".to_string(),
+                    r#type: Type::new_varchar(50),
+                },
+            ],
+        })?;
+
+        // Stock
+        db.create_table(ast::Table {
+            id: "stock".to_string(),
+            primary_key: vec!["s_w_id".to_string(), "s_i_id".to_string()],
+            columns: vec![
+                ast::Column {
+                    id: "s_i_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "s_w_id".to_string(),
+                    r#type: Type::new_integer(),
+                },
+                ast::Column {
+                    id: "s_quantity".to_string(),
+                    r#type: Type::new_numeric(4, 0),
+                },
+                ast::Column {
+                    id: "s_dist_01".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_02".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_03".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_04".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_05".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_06".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_07".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_08".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_09".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_dist_10".to_string(),
+                    r#type: Type::new_char(24),
+                },
+                ast::Column {
+                    id: "s_ytd".to_string(),
+                    r#type: Type::new_numeric(8, 0),
+                },
+                ast::Column {
+                    id: "s_order_cnt".to_string(),
+                    r#type: Type::new_numeric(4, 0),
+                },
+                ast::Column {
+                    id: "s_remote_cnt".to_string(),
+                    r#type: Type::new_numeric(4, 0),
+                },
+                ast::Column {
+                    id: "s_data".to_string(),
+                    r#type: Type::new_varchar(50),
+                },
+            ],
+        })?;
+
+        Ok(())
     }
 }

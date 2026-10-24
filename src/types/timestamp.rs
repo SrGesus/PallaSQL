@@ -21,9 +21,10 @@ impl Timestamp {
 }
 
 impl TypeTrait for Timestamp {
+    #[hotpath::measure]
     /// Parses a string into a Timestamp.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert_eq!(r#type.r#type(), Tag::Timestamp);
+        debug_assert_eq!(r#type.r#type(), Tag::Timestamp);
 
         Ok(Self {
             value: r#in.parse::<i64>()?,

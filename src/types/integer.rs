@@ -23,9 +23,10 @@ impl Integer {
 }
 
 impl TypeTrait for Integer {
+    #[hotpath::measure]
     /// Parses a string into an Integer.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert_eq!(r#type.r#type(), Tag::Integer);
+        debug_assert_eq!(r#type.r#type(), Tag::Integer);
 
         Ok(Self {
             value: r#in.parse::<i32>()?,

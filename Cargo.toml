@@ -7,12 +7,6 @@ edition = "2024"
 cfgrammar = "0.15"
 lrlex = "0.15"
 
-[dependencies]
-rand = "0.10"
-cfgrammar = "0.15"
-lrlex = "0.15"
-lrpar = "0.15"
-
 [[bin]]
 name = "tpcc"
 path = "bin/tpcc.rs"
@@ -20,3 +14,18 @@ path = "bin/tpcc.rs"
 [[bin]]
 name = "sql"
 path = "bin/sql.rs"
+
+[target.x86_64-unknown-linux-gnu]
+rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
+
+[dependencies]
+rand = "0.10"
+cfgrammar = "0.15"
+lrlex = "0.15"
+lrpar = "0.15"
+hotpath = "0.28"
+smallvec = "1.16.4"
+
+[features]
+hotpath = ["hotpath/hotpath"]
+hotpath-alloc = ["hotpath/hotpath-alloc"]

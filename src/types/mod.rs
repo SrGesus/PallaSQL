@@ -63,8 +63,13 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
     /// Writes Type to output writer
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()>;
 
-    /// Bytes representation of content
-    fn as_bytes(&self) -> &[u8] {
+    /// Bytes representation of content of value
+    fn as_bytes_content(&self) -> &[u8] {
+        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
+    }
+
+    /// Bytes representation of raw value
+    fn as_bytes_raw(&self) -> &[u8] {
         unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
     }
 
@@ -77,8 +82,8 @@ pub trait ToType {
     fn to_type<T: TypeTrait>(self, r#type: Type) -> T;
 }
 
-pub trait AsType<'a>: 'a + Copy {
-    fn as_type<T: TypeTrait>(self) -> &'a T;
+pub trait AsType<'a>: 'a + ToType {
+    fn as_type<T: TypeTrait>(&self) -> &'a T;
 }
 
 impl ToType for &str {
@@ -99,7 +104,7 @@ impl ToType for &[u8] {
 }
 
 impl<'a> AsType<'a> for &'a [u8] {
-    fn as_type<T: TypeTrait>(self) -> &'a T {
+    fn as_type<T: TypeTrait>(&self) -> &'a T {
         debug_assert_eq!(size_of::<T>(), self.len());
         debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
 
@@ -113,18 +118,18 @@ impl<T2: TypeTrait> ToType for &T2 {
         assert_eq!(align_of::<T>(), align_of::<T2>());
 
         // Cast
-        let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
+        // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
         // std::mem::forget(self); // Stop value from being dropped
-        new
+        unsafe { &*(self as *const T2 as *const T) }.clone()
     }
 }
 
 impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
-    fn as_type<T: TypeTrait>(self) -> &'a T {
+    fn as_type<T: TypeTrait>(&self) -> &'a T {
         assert_eq!(size_of::<T>(), size_of::<T2>());
         assert_eq!(align_of::<T>(), align_of::<T2>());
 
-        unsafe { &*(self as *const T2 as *const T) }
+        unsafe { &*(*self as *const T2 as *const T) }
     }
 }
 
@@ -269,14 +274,25 @@ impl Type {
         }
     }
 
-    pub fn to_bytes<'a>(&self, val: impl AsType<'a>) -> &'a [u8] {
+    pub fn as_bytes_content<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
         use prelude::*;
         match self.r#type() {
-            Tag::Bool => val.as_type::<Bool>().as_bytes(),
-            Tag::Integer => val.as_type::<Integer>().as_bytes(),
-            Tag::Numeric => val.as_type::<Numeric>().as_bytes(),
-            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes(),
-            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes(),
+            Tag::Bool => val.as_type::<Bool>().as_bytes_content(),
+            Tag::Integer => val.as_type::<Integer>().as_bytes_content(),
+            Tag::Numeric => val.as_type::<Numeric>().as_bytes_content(),
+            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_content(),
+            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_content(),
+        }
+    }
+
+    pub fn as_bytes_raw<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
+        use prelude::*;
+        match self.r#type() {
+            Tag::Bool => val.as_type::<Bool>().as_bytes_raw(),
+            Tag::Integer => val.as_type::<Integer>().as_bytes_raw(),
+            Tag::Numeric => val.as_type::<Numeric>().as_bytes_raw(),
+            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_raw(),
+            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_raw(),
         }
     }
 

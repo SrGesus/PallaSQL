@@ -111,8 +111,8 @@ impl Numeric {
     /// The precision is limited to [`MAX_PRECISION_NUMERIC`], as it only bounds the value, which may still fit. The
     /// scale defines how the raw value is interpreted, so a scale above [`MAX_SCALE_NUMERIC`] is an error.
     pub fn result_type(op: NumericOp, lhs: Type, rhs: Type) -> Result<Type, Box<dyn Error>> {
-        assert_eq!(lhs.r#type(), Tag::Numeric);
-        assert_eq!(rhs.r#type(), Tag::Numeric);
+        debug_assert_eq!(lhs.r#type(), Tag::Numeric);
+        debug_assert_eq!(rhs.r#type(), Tag::Numeric);
 
         // integer digits can be negative, e.g., for NUMERIC(3, 5)
         let (p1, s1) = (lhs.precision() as i64, lhs.scale() as i64);
@@ -141,6 +141,7 @@ impl Numeric {
 }
 
 impl TypeTrait for Numeric {
+    #[hotpath::measure]
     /// Parses a string into a Numeric, rounding half away from zero to the scale of the type.
     fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         assert_eq!(r#type.r#type(), Tag::Numeric);
@@ -156,7 +157,7 @@ impl TypeTrait for Numeric {
             format!("numeric field overflow, a field with precision {precision}, scale {scale} must round to an absolute value less than 10^{exp}").into()
         };
 
-        let trimmed = s.trim();
+        let trimmed = s; //.trim();
         let (neg, digits) = match trimmed.as_bytes().first() {
             Some(b'-') => (true, &trimmed[1..]),
             Some(b'+') => (false, &trimmed[1..]),

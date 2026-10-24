@@ -28,11 +28,12 @@ impl From<Bool> for bool {
 }
 
 impl TypeTrait for Bool {
+    #[hotpath::measure]
     /// Parses a string into a Bool.
     ///
     /// Accepts true/false, t/f, yes/no, y/n, and 1/0 like PostgreSQL, ignoring case and surrounding whitespace.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert_eq!(r#type.r#type(), Tag::Bool);
+        debug_assert_eq!(r#type.r#type(), Tag::Bool);
 
         let value = match r#in.trim().to_ascii_lowercase().as_str() {
             "true" | "t" | "yes" | "y" | "1" => true,

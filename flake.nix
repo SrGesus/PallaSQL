@@ -39,6 +39,7 @@
             rustup
             pre-commit
             duckdb
+            perf
 
             # Vscode extensions
             vs

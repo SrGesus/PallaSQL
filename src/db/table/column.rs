@@ -1,12 +1,16 @@
 //! Column for column-store
 //! Represented as a vector of segments with a fixed number of rows
 
-use std::{mem::MaybeUninit, slice::SliceIndex};
+use std::{cmp::max, mem::MaybeUninit, slice::SliceIndex};
 
 use crate::{
     db::table::filter::Filter,
-    types::{AsType as _, ToType, Type, TypeTrait, prelude::*},
+    parser::ast,
+    types::{AsType as _, Tag, ToType, Type, TypeTrait, prelude::*},
 };
+
+// Add min and max in segments
+const MIN_MAX_SEG: bool = false;
 
 /// Represents a Column Segment
 // LEN is row capacity
@@ -53,15 +57,17 @@ impl<const LEN: usize, T: TypeTrait> Segment<LEN, T> {
         unsafe {
             self.items[idx].as_mut_ptr().write(val);
         }
-        // SAFETY: We just wrote over it
-        let val = unsafe { self.items[idx].assume_init_ref() };
-        // SAFETY: Calling min and max is okay here because we're assuming if this is the
-        // first write to this seg then idx is 0 and we will just be reading what we wrote
-        if val < unsafe { self.min() } {
-            self.min = idx;
-        }
-        if val > unsafe { self.max() } {
-            self.max = idx;
+        if MIN_MAX_SEG {
+            // SAFETY: We just wrote over it
+            let val = unsafe { self.items[idx].assume_init_ref() };
+            // SAFETY: Calling min and max is okay here because we're assuming if this is the
+            // first write to this seg then idx is 0 and we will just be reading what we wrote
+            if val < unsafe { self.min() } {
+                self.min = idx;
+            }
+            if val > unsafe { self.max() } {
+                self.max = idx;
+            }
         }
     }
 
@@ -71,15 +77,17 @@ impl<const LEN: usize, T: TypeTrait> Segment<LEN, T> {
         // SAFETY: Must be inited
         unsafe { *self.items[idx].assume_init_mut() = val };
 
-        // SAFETY: We just wrote over it
-        let val = unsafe { self.items[idx].assume_init_ref() };
-        // SAFETY: Calling min and max is okay here because we're assuming if this is the
-        // first write to this seg then idx is 0 and we will just be reading what we wrote
-        if val < unsafe { self.min() } {
-            self.min = idx;
-        }
-        if val > unsafe { self.max() } {
-            self.max = idx;
+        if MIN_MAX_SEG {
+            // SAFETY: We just wrote over it
+            let val = unsafe { self.items[idx].assume_init_ref() };
+            // SAFETY: Calling min and max is okay here because we're assuming if this is the
+            // first write to this seg then idx is 0 and we will just be reading what we wrote
+            if val < unsafe { self.min() } {
+                self.min = idx;
+            }
+            if val > unsafe { self.max() } {
+                self.max = idx;
+            }
         }
     }
 
@@ -103,11 +111,12 @@ pub struct ColumnGen<const LEN: usize, T: TypeTrait> {
 }
 
 impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
-    pub fn new(id: String, r#type: Type) -> Self {
+    pub fn new(column: ast::Column) -> Self {
         Self {
-            id: id,
-            r#type,
-            segs: Vec::new(),
+            id: column.id,
+            r#type: column.r#type,
+            // TODO: increase to 1 segment after making sure everything works fine
+            segs: vec![],
             count: 0,
         }
     }
@@ -138,7 +147,7 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
             .iter()
             .enumerate()
             .filter_map(move |(seg_idx, seg)| {
-                if unsafe { in_range(seg.min(), seg.max()) } {
+                if !MIN_MAX_SEG || unsafe { in_range(seg.min(), seg.max()) } {
                     Some(
                         unsafe { seg.get_unchecked(..LEN) }
                             .iter()
@@ -182,27 +191,38 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
         LEN - (self.count % LEN)
     }
 
-    fn push(&mut self, mut values: impl ExactSizeIterator<Item = T>) {
-        for _ in 0..(self.count + values.len()) / LEN {
+    fn reserve(&mut self, needed: usize) {
+        for _ in self.segs.len()..needed {
             self.segs.push(Segment::new());
         }
-        loop {
+    }
+
+    fn push(&mut self, mut values: impl ExactSizeIterator<Item = T>) {
+        // println!("We have {} segs and need {}", self.segs.len(), (self.count + values.len()) / LEN);
+        // println!("Adding {}", seg_needed);
+        self.reserve((self.count + values.len()) / LEN + 1);
+
+        while values.len() > 0 {
             let seg_rem = self.seg_rem();
 
             let values = values.by_ref().take(seg_rem);
 
-            let seg_idx = self.count / LEN;
-            let slice_idx = self.count % LEN;
-
-            self.count += values.len();
-
-            // SAFETY:
-            unsafe {
-                self.segs
-                    .get_unchecked_mut(seg_idx)
-                    .push_unchecked(slice_idx, values);
-            };
+            self.push_unchecked(values);
         }
+    }
+
+    fn push_unchecked(&mut self, values: impl ExactSizeIterator<Item = T>) {
+        let seg_idx = self.count / LEN;
+        let slice_idx = self.count % LEN;
+
+        self.count += values.len();
+
+        // SAFETY:
+        unsafe {
+            self.segs
+                .get_unchecked_mut(seg_idx)
+                .push_unchecked(slice_idx, values);
+        };
     }
 
     pub fn update(&mut self, row_id: usize, val: T) {
@@ -217,13 +237,14 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
 
 impl<const LEN: usize, T: TypeTrait> Drop for ColumnGen<LEN, T> {
     fn drop(&mut self) {
-        for _ in self
+        for v in self
             .segs
             .iter_mut()
-            .map(|s| unsafe { s.items.assume_init_drop() })
+            .flat_map(|s| s.items.iter_mut())
             .take(self.count)
         {
             // Drop
+            unsafe { v.assume_init_drop() };
         }
     }
 }
@@ -237,6 +258,26 @@ pub enum Column<const LEN: usize> {
 }
 
 impl<const LEN: usize> Column<LEN> {
+    pub fn new(column: ast::Column) -> Self {
+        match column.r#type.r#type() {
+            Tag::Bool => Self::Bool(<ColumnGen<LEN, Bool>>::new(column)),
+            Tag::Integer => Self::Integer(<ColumnGen<LEN, Integer>>::new(column)),
+            Tag::Numeric => Self::Numeric(<ColumnGen<LEN, Numeric>>::new(column)),
+            Tag::VarChar | Tag::Char | Tag::Text => Self::Text(<ColumnGen<LEN, Text>>::new(column)),
+            Tag::Timestamp => Self::Timestamp(<ColumnGen<LEN, Timestamp>>::new(column)),
+        }
+    }
+
+    pub fn id(&self) -> &str {
+        match self {
+            Column::Bool(c) => &c.id,
+            Column::Integer(c) => &c.id,
+            Column::Numeric(c) => &c.id,
+            Column::Text(c) => &c.id,
+            Column::Timestamp(c) => &c.id,
+        }
+    }
+
     pub fn r#type(&self) -> Type {
         match self {
             Column::Bool(c) => c.r#type,
@@ -244,6 +285,36 @@ impl<const LEN: usize> Column<LEN> {
             Column::Numeric(c) => c.r#type,
             Column::Text(c) => c.r#type,
             Column::Timestamp(c) => c.r#type,
+        }
+    }
+
+    pub fn count(&self) -> usize {
+        match self {
+            Column::Bool(c) => c.count,
+            Column::Integer(c) => c.count,
+            Column::Numeric(c) => c.count,
+            Column::Text(c) => c.count,
+            Column::Timestamp(c) => c.count,
+        }
+    }
+
+    pub fn seg_rem(&self) -> usize {
+        match self {
+            Column::Bool(c) => c.seg_rem(),
+            Column::Integer(c) => c.seg_rem(),
+            Column::Numeric(c) => c.seg_rem(),
+            Column::Text(c) => c.seg_rem(),
+            Column::Timestamp(c) => c.seg_rem(),
+        }
+    }
+
+    pub fn reserve(&mut self, needed: usize) {
+        match self {
+            Column::Bool(c) => c.reserve(needed),
+            Column::Integer(c) => c.reserve(needed),
+            Column::Numeric(c) => c.reserve(needed),
+            Column::Text(c) => c.reserve(needed),
+            Column::Timestamp(c) => c.reserve(needed),
         }
     }
 
@@ -257,13 +328,61 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn get_bytes(&self, row_id: usize) -> &[u8] {
+    /// Get content representation (not memory representation)
+    pub fn get_bytes_content(&self, row_id: usize) -> &[u8] {
         match self {
-            Column::Bool(c) => c.get(row_id).as_bytes(),
-            Column::Integer(c) => c.get(row_id).as_bytes(),
-            Column::Numeric(c) => c.get(row_id).as_bytes(),
-            Column::Text(c) => c.get(row_id).as_bytes(),
-            Column::Timestamp(c) => c.get(row_id).as_bytes(),
+            Column::Bool(c) => c.get(row_id).as_bytes_content(),
+            Column::Integer(c) => c.get(row_id).as_bytes_content(),
+            Column::Numeric(c) => c.get(row_id).as_bytes_content(),
+            Column::Text(c) => c.get(row_id).as_bytes_content(),
+            Column::Timestamp(c) => c.get(row_id).as_bytes_content(),
+        }
+    }
+
+    /// Get content representation (not memory representation)
+    pub fn vec_bytes_content(&self, start_in: usize, end_ex: usize) -> Vec<&[u8]> {
+        match self {
+            Column::Bool(c) => c
+                .iter()
+                .skip(start_in)
+                .take(end_ex)
+                .map(|v| v.as_bytes_content())
+                .collect(),
+            Column::Integer(c) => c
+                .iter()
+                .skip(start_in)
+                .take(end_ex)
+                .map(|v| v.as_bytes_content())
+                .collect(),
+            Column::Numeric(c) => c
+                .iter()
+                .skip(start_in)
+                .take(end_ex)
+                .map(|v| v.as_bytes_content())
+                .collect(),
+            Column::Text(c) => c
+                .iter()
+                .skip(start_in)
+                .take(end_ex)
+                .map(|v| v.as_bytes_content())
+                .collect(),
+            Column::Timestamp(c) => c
+                .iter()
+                .skip(start_in)
+                .take(end_ex)
+                .map(|v| v.as_bytes_content())
+                .collect(),
+        }
+    }
+
+    /// Get raw representation (memory representation)
+    pub fn get_bytes_raw(&self, row_id: usize) -> &[u8] {
+        match self {
+            Column::Bool(c) => c.get(row_id).as_bytes_raw(),
+            Column::Integer(c) => c.get(row_id).as_bytes_raw(),
+            Column::Numeric(c) => c.get(row_id).as_bytes_raw(),
+            Column::Text(c) => c.get(row_id).as_bytes_raw(),
+            Column::Timestamp(c) => c.get(row_id).as_bytes_raw(),
         }
     }
 
@@ -279,6 +398,18 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
+    /// Push values into column
+    pub fn push_unchecked(&mut self, values: impl ExactSizeIterator<Item: ToType>) {
+        let r#type = self.r#type();
+        match self {
+            Column::Bool(c) => c.push_unchecked(values.map(|v| v.to_type(r#type))),
+            Column::Integer(c) => c.push_unchecked(values.map(|v| v.to_type(r#type))),
+            Column::Numeric(c) => c.push_unchecked(values.map(|v| v.to_type(r#type))),
+            Column::Text(c) => c.push_unchecked(values.map(|v| v.to_type(r#type))),
+            Column::Timestamp(c) => c.push_unchecked(values.map(|v| v.to_type(r#type))),
+        }
+    }
+
     pub fn update(&mut self, row_id: usize, value: impl ToType) {
         let r#type = self.r#type();
         match self {
@@ -290,7 +421,7 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn scan(&mut self, filter: Filter<impl ToType>) -> Vec<usize> {
+    pub fn scan(&self, filter: Filter<impl ToType>) -> Vec<usize> {
         match self {
             Column::Bool(c) => filter.scan(c),
             Column::Integer(c) => filter.scan(c),
@@ -301,7 +432,7 @@ impl<const LEN: usize> Column<LEN> {
     }
 
     pub fn seek<'a>(
-        &mut self,
+        &self,
         row_ids: impl Iterator<Item = usize>,
         filter: Filter<impl ToType>,
     ) -> Vec<usize> {
