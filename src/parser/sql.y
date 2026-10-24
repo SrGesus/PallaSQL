@@ -1,5 +1,5 @@
 %start StatementList
-%avoid_insert "IDENTIFIER" "INTEGER_VALUE"
+%avoid_insert "IDENTIFIER" "INTEGER_VALUE" "STRING_VALUE"
 %%
 StatementList -> Result<AST, Box<dyn Error>>:
     Statement ';' StatementList { let mut ast = $3?; ast.statements.insert(0, $1?); Ok(ast) }
@@ -11,6 +11,27 @@ Statement -> Result<Statement, Box<dyn Error>>:
       { 
         let (columns, primary_key) = $5?;
         Ok(Statement::CreateTable(CreateTable { table: Table {id: $3?, columns, primary_key }}))
+      }
+    | 'COPY' TableIdentifier 'FROM' StringLiteral Delimiter
+      {
+        Ok(Statement::CopyTable(CopyTable {
+          table: $2?,
+          file: $4?,
+          delimiter: $5?,
+        }))
+      }
+    ;
+
+Delimiter -> Result<String, Box<dyn Error>>:
+    'DELIMITER' StringLiteral { $2 }
+    | %empty { Ok("|".to_string()) }
+    ;
+
+StringLiteral -> Result<String, Box<dyn Error>>:
+    'STRING_VALUE'
+      {
+        let str = $lexer.span_str($1?.span());
+        Ok(str[1..str.len()-1].to_string())
       }
     ;
 

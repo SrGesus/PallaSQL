@@ -9,6 +9,8 @@
 
 (?i:table) "TABLE"
 (?i:view) "VIEW"
+(?i:delimiter) "DELIMITER"
+(?i:from) "FROM"
 
 (?i:bool) "BOOL"
 (?i:integer) "INTEGER"
@@ -25,4 +27,5 @@
 
 [a-z][a-z0-9]* "IDENTIFIER"
 [0-9]+ "INTEGER_VALUE"
+\'(\\.|[^\\\'])*\' "STRING_VALUE"
 [ \t\n]+ ;
