@@ -144,7 +144,7 @@ impl TypeTrait for Numeric {
     #[hotpath::measure]
     /// Parses a string into a Numeric, rounding half away from zero to the scale of the type.
     fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
-        assert_eq!(r#type.r#type(), Tag::Numeric);
+        debug_assert_eq!(r#type.r#type(), Tag::Numeric);
 
         let precision = r#type.precision() as usize;
         let scale = r#type.scale() as usize;
@@ -157,7 +157,7 @@ impl TypeTrait for Numeric {
             format!("numeric field overflow, a field with precision {precision}, scale {scale} must round to an absolute value less than 10^{exp}").into()
         };
 
-        let trimmed = s; //.trim();
+        let trimmed = s.trim();
         let (neg, digits) = match trimmed.as_bytes().first() {
             Some(b'-') => (true, &trimmed[1..]),
             Some(b'+') => (false, &trimmed[1..]),

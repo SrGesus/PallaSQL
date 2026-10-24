@@ -1,7 +1,7 @@
 //! Column for column-store
 //! Represented as a vector of segments with a fixed number of rows
 
-use std::{cmp::max, mem::MaybeUninit, slice::SliceIndex};
+use std::{mem::MaybeUninit, slice::SliceIndex};
 
 use crate::{
     db::table::filter::Filter,
@@ -9,8 +9,8 @@ use crate::{
     types::{AsType as _, Tag, ToType, Type, TypeTrait, prelude::*},
 };
 
-// Add min and max in segments
-const MIN_MAX_SEG: bool = false;
+// Add min and max in segments to skip entire segments in scans
+const MIN_MAX_SEG: bool = true;
 
 /// Represents a Column Segment
 // LEN is row capacity

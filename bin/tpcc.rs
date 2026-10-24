@@ -13,11 +13,12 @@ use std::error::Error;
 use std::io::Read as _;
 use std::time::{Duration, Instant};
 
+use imlab::db::filter::Filter;
 use imlab::parser::ast;
 use rand::RngExt;
 
 use imlab::db::{Database, Table};
-use imlab::types::{Type, prelude::*};
+use imlab::types::{Type, TypeTrait as _, prelude::*};
 
 /// Number of warehouses in the TPC-C dataset
 const WAREHOUSES: usize = 5;
@@ -180,21 +181,8 @@ impl TPCC {
             qty[i] = Integer::new(rng.random_range(1..11));
         }
 
-        // TODO: Retrieve the actual tables from the database
-        let mut tables = vec![];
-
         let now = Instant::now();
-        TPCC::new_order(
-            &mut tables,
-            w_id,
-            d_id,
-            c_id,
-            ol_cnt,
-            &supware,
-            &itemid,
-            &qty,
-            ts,
-        )?;
+        TPCC::new_order(db, w_id, d_id, c_id, ol_cnt, &supware, &itemid, &qty, ts)?;
         let elapsed = now.elapsed();
 
         Ok(elapsed)
@@ -203,18 +191,193 @@ impl TPCC {
     /// Executes a New Order transaction.
     #[allow(clippy::too_many_arguments)]
     fn new_order(
-        tables: &mut [Table],
+        db: &mut Database,
         w_id: Integer,
         d_id: Integer,
         c_id: Integer,
         items: Integer,
-        supware: &[Integer; 15],
-        itemid: &[Integer; 15],
-        qty: &[Integer; 15],
+        supware: &[Integer],
+        itemid: &[Integer],
+        qty: &[Integer],
         datetime: Timestamp,
     ) -> Result<(), Box<dyn Error>> {
-        // TODO: Implement the New Order transaction. You are allowed to modify the tables argument if you want, e.g., replace it with one mutable reference per column (for column-store).
-        todo!()
+        // select w_tax from warehouse w where w.w_id=w_id;
+        let warehouse = db.get_table("warehouse").unwrap();
+        let w = *warehouse
+            .rowid_where([("w_id", Filter::Eq(&w_id))].into_iter())
+            .get(0)
+            .unwrap();
+        let w_tax: Numeric = *warehouse.get("w_tax").unwrap().get(w);
+
+        // select c_discount from customer c where c_w_id=w_id and c_d_id=d_id and c.c_id=c_id;
+        let customer = db.get_table("customer").unwrap();
+        let c = *customer
+            .rowid_where(
+                [
+                    ("c_w_id", Filter::Eq(&w_id)),
+                    ("c_d_id", Filter::Eq(&d_id)),
+                    ("c_id", Filter::Eq(&c_id)),
+                ]
+                .into_iter(),
+            )
+            .get(0)
+            .unwrap();
+        let c_discount: Numeric = *customer.get("c_discount").unwrap().get(c);
+
+        // select d_next_o_id as o_id,d_tax from district d where d_w_id=w_id and d.d_id=d_id;
+        let district = db.get_table_mut("district").unwrap();
+        let d = *district
+            .rowid_where([("d_w_id", Filter::Eq(&w_id)), ("d_id", Filter::Eq(&d_id))].into_iter())
+            .get(0)
+            .unwrap();
+        let o_id: Integer = *district.get("d_next_o_id").unwrap().get(d);
+        let d_tax: Numeric = *district.get("d_tax").unwrap().get(d);
+
+        // update district set d_next_o_id=o_id+1 where d_w_id=w_id and district.d_id=d_id;
+        let new_d_next_o_id = o_id + Integer::new(1);
+        district
+            .get_mut("d_next_o_id")
+            .unwrap()
+            .update(d, &new_d_next_o_id);
+
+        // var integer all_local = 1;
+        // forsequence (index between 0 and items-1) {
+        // if (w_id<>supware[index])
+        //     all_local=0;
+        // }
+        let mut all_local = 1;
+        for s in supware {
+            if w_id != *s {
+                all_local = 0;
+            }
+        }
+
+        // insert into "order" values (o_id,d_id,w_id,c_id,datetime,0,items,all_local);
+        let table_o = db.get_table_mut("order").unwrap();
+        table_o.push_rows(std::iter::once(
+            ([
+                o_id.as_bytes_raw(),
+                d_id.as_bytes_raw(),
+                w_id.as_bytes_raw(),
+                c_id.as_bytes_raw(),
+                datetime.as_bytes_raw(),
+                Integer::new(0).as_bytes_raw(),
+                items
+                    .to_numeric(Type::new_numeric(2, 0))
+                    .unwrap()
+                    .as_bytes_raw(),
+                Numeric::new(all_local).as_bytes_raw(),
+            ])
+            .into_iter(),
+        ));
+
+        // insert into neworder values (o_id,d_id,w_id);
+        let table_no = db.get_table_mut("neworder").unwrap();
+        table_no.push_rows(std::iter::once(
+            ([
+                o_id.as_bytes_raw(),
+                d_id.as_bytes_raw(),
+                w_id.as_bytes_raw(),
+            ])
+            .into_iter(),
+        ));
+
+        let one_4 = Numeric::new(1_0000);
+
+        // forsequence (index between 0 and items-1) {
+        for i in 0..Into::<i32>::into(items) as usize {
+            // select i_price from item where i_id=itemid[index];
+            let table_item = db.get_table("item").unwrap();
+            let item = *table_item
+                .rowid_where([("i_id", Filter::Eq(&itemid[i]))].into_iter())
+                .get(0)
+                .unwrap();
+            // um weird numeric
+            let i_price: Numeric = *table_item.get("i_price").unwrap().get(item);
+
+            // select s_quantity,s_remote_cnt,s_order_cnt,case d_id when 1 then s_dist_01 when 2 then s_dist_02 when 3 then s_dist_03 when 4 then s_dist_04 when 5 then s_dist_05 when 6 then s_dist_06 when 7 then s_dist_07 when 8 then s_dist_08 when 9 then s_dist_09 when 10 then s_dist_10 end as s_dist
+            // from stock where s_w_id=supware[index] and s_i_id=itemid[index];
+            let table_stock = db.get_table_mut("stock").unwrap();
+            let stock = *table_stock
+                .rowid_where(
+                    [
+                        ("s_w_id", Filter::Eq(&supware[i])),
+                        ("s_i_id", Filter::Eq(&itemid[i])),
+                    ]
+                    .into_iter(),
+                )
+                .get(0)
+                .unwrap();
+            let mut s_quantity: Numeric = *table_stock.get("s_quantity").unwrap().get(stock);
+            let s_remote_cnt: Numeric = *table_stock.get("s_remote_cnt").unwrap().get(stock);
+            let s_order_cnt: Numeric = *table_stock.get("s_order_cnt").unwrap().get(stock);
+            let col = format!("s_dist_{:02}", Into::<i32>::into(d_id));
+            let s_dist = table_stock.get(&col).unwrap().get::<Text>(stock).clone();
+
+            // if (s_quantity>qty[index]) {
+            //     update stock set s_quantity=s_quantity-qty[index] where s_w_id=supware[index] and s_i_id=itemid[index];
+            // } else {
+            //     update stock set s_quantity=s_quantity+91-qty[index] where s_w_id=supware[index] and s_i_id=itemid[index];
+            // }
+            let qtyi = qty[i].to_numeric(Type::new_numeric(4, 0)).unwrap();
+            if s_quantity <= qtyi {
+                s_quantity += Numeric::new(91);
+            }
+            table_stock
+                .get_mut("s_quantity")
+                .unwrap()
+                .update(stock, &(s_quantity - qtyi));
+
+            // if (supware[index]<>w_id) {
+            //     update stock set s_remote_cnt=s_remote_cnt+1 where s_w_id=w_id and s_i_id=itemid[index];
+            // } else {
+            //     update stock set s_order_cnt=s_order_cnt+1 where s_w_id=w_id and s_i_id=itemid[index];
+            // }
+            if supware[i] != w_id {
+                table_stock
+                    .get_mut("s_remote_cnt")
+                    .unwrap()
+                    .update(stock, &(s_remote_cnt + Numeric::new(1)));
+            } else {
+                table_stock
+                    .get_mut("s_order_cnt")
+                    .unwrap()
+                    .update(stock, &(s_order_cnt + Numeric::new(1)));
+            }
+
+            // var numeric(6,2) ol_amount=qty[index]*i_price*(1.0+w_tax+d_tax)*(1.0-c_discount);
+
+            // numeric(10,8)
+            // (5,4)*(5,4)=(10,8)->(6,5)
+            let modifier = ((one_4 + w_tax + d_tax) * (one_4 - c_discount))
+                .cast(Type::new_numeric(10, 8), Type::new_numeric(6, 5))
+                .unwrap();
+            // (4,0)*(5,2)*(6,5)=(15,7)->(6,2)
+            let ol_amount = (qtyi * i_price * modifier)
+                .cast(Type::new_numeric(11, 7), Type::new_numeric(6, 2))
+                .unwrap();
+
+            // insert into orderline values (o_id,d_id,w_id,index+1,itemid[index],supware[index],0,qty[index],ol_amount,s_dist);
+            db.get_table_mut("orderline")
+                .unwrap()
+                .push_rows(std::iter::once(
+                    [
+                        o_id.as_bytes_raw(),
+                        d_id.as_bytes_raw(),
+                        w_id.as_bytes_raw(),
+                        Integer::new(i as i32 + 1).as_bytes_raw(),
+                        itemid[i].as_bytes_raw(),
+                        supware[i].as_bytes_raw(),
+                        Timestamp::new(0).as_bytes_raw(),
+                        qtyi.as_bytes_raw(), // qtyi is precision 4 but idc because precision is fake anyway
+                        ol_amount.as_bytes_raw(),
+                        s_dist.as_bytes_raw(), // Text will be copied to table
+                    ]
+                    .into_iter(),
+                ));
+            std::mem::forget(s_dist); // This is now owned by orderline table
+        }
+        Ok(())
     }
 }
 
@@ -235,23 +398,25 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     println!("Loaded TPC-C data in {}ms", elapsed.as_millis());
 
-    // let mut elapsed = Duration::default();
-    // for _ in 0..TRANSACTIONS {
-    //     elapsed += TPCC::random_new_order(&mut db)?;
-    // }
+    let mut elapsed = Duration::default();
+    for _ in 0..TRANSACTIONS {
+        elapsed += TPCC::random_new_order(&mut db)?;
+    }
 
-    // let throughput = TRANSACTIONS as f64 / elapsed.as_secs_f64();
-    // let elapsed = elapsed.as_millis();
-    // println!(
-    //     "Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!"
-    // );
+    let throughput = TRANSACTIONS as f64 / elapsed.as_secs_f64();
+    let elapsed = elapsed.as_millis();
+    println!(
+        "Executed {TRANSACTIONS} transactions in {elapsed}ms, that's {throughput} transactions per second!"
+    );
 
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use imlab::{db::filter::Filter, types::TypeTrait as _};
+    use std::iter::zip;
+
+    use imlab::db::filter::Filter;
 
     use super::*;
 
@@ -346,45 +511,259 @@ mod tests {
 
     #[test]
     fn insert() {
-        // todo: create the tables and insert the following tuples into orderline
+        // create the tables
+        let mut db = Database::default();
+        TPCC::create_tables(&mut db).unwrap();
+
+        // insert the following tuples into orderline
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 1, ol_i_id = 2000, ol_supply_w_id = 2, ol_delivery_d = 0, ol_quantity = 2, ol_amount = 103.89, ol_dist_info = BNtvegAMKuMUjTFs4DsVSpcN]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 2, ol_i_id = 4000, ol_supply_w_id = 3, ol_delivery_d = 0, ol_quantity = 4, ol_amount = 47.74, ol_dist_info = qPGVnI55KQLBPVsupnpx2DVv]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 3, ol_i_id = 6000, ol_supply_w_id = 4, ol_delivery_d = 0, ol_quantity = 6, ol_amount = 287.73, ol_dist_info = KMBpiXpYSwaMYEYlN4FGtwsa]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 4, ol_i_id = 8000, ol_supply_w_id = 1, ol_delivery_d = 0, ol_quantity = 8, ol_amount = 247.29, ol_dist_info = OGRIrXrkKCQkL2Y4aZILws20]
+        // just strings them
+        let vals = [
+            [
+                "3001",
+                "1",
+                "4",
+                "1",
+                "2000",
+                "2",
+                "0",
+                "2",
+                "103.89",
+                "BNtvegAMKuMUjTFs4DsVSpcN",
+            ],
+            [
+                "3001",
+                "1",
+                "4",
+                "2",
+                "4000",
+                "3",
+                "0",
+                "4",
+                "47.74",
+                "qPGVnI55KQLBPVsupnpx2DVv",
+            ],
+            [
+                "3001",
+                "1",
+                "4",
+                "3",
+                "6000",
+                "4",
+                "0",
+                "6",
+                "287.73",
+                "KMBpiXpYSwaMYEYlN4FGtwsa",
+            ],
+            [
+                "3001",
+                "1",
+                "4",
+                "4",
+                "8000",
+                "1",
+                "0",
+                "8",
+                "247.29",
+                "OGRIrXrkKCQkL2Y4aZILws20",
+            ],
+        ];
+        let table_ol = db.get_table_mut("orderline").unwrap();
+        table_ol.push_rows(vals.into_iter().map(|s| s.into_iter()));
 
-        // todo: look up the inserted tuples and assert that ol_quantity is correct
-
-        todo!()
+        // look up the inserted tuples and assert that ol_quantity is correct
+        for row in vals.iter() {
+            let ol_number = Integer::new(row[3].parse().unwrap());
+            let row_id = *table_ol
+                .rowid_where([("ol_number", Filter::Eq(&ol_number))].into_iter())
+                .get(0)
+                .unwrap();
+            let ol_quantity = *table_ol.get("ol_quantity").unwrap().get::<Numeric>(row_id);
+            // Numeric is scale 0 so can be directly parsed
+            assert_eq!(Numeric::new(row[7].parse().unwrap()), ol_quantity);
+        }
     }
 
     #[test]
     // not tested with CI as it needs the TPC-C data
     fn new_order() {
-        // todo: create the tables, load the data, and run the new order transaction with
+        // create the tables
+        let mut db = Database::default();
+        TPCC::create_tables(&mut db).unwrap();
+
+        // load the data
+        TPCC::load(&mut db, "./data/tpcc").unwrap();
+
+        // run the new order transaction with
         //  w_id = 4, d_id = 1, c_id = 1, items = 4, supware = [2, 3, 4, 1], itemid = [2000, 4000, 6000, 8000], qty = [2, 4, 6, 8], datetime = 0
+        TPCC::new_order(
+            &mut db,
+            Integer::new(4),
+            Integer::new(1),
+            Integer::new(1),
+            Integer::new(4),
+            &[
+                Integer::new(2),
+                Integer::new(3),
+                Integer::new(4),
+                Integer::new(1),
+            ],
+            &[
+                Integer::new(2000),
+                Integer::new(4000),
+                Integer::new(6000),
+                Integer::new(8000),
+            ],
+            &[
+                Integer::new(2),
+                Integer::new(4),
+                Integer::new(6),
+                Integer::new(8),
+            ],
+            Timestamp::new(0),
+        )
+        .unwrap();
 
-        // todo: assert that the transaction inserted one tuple into neworder and order each, four tuples into orderline, and
+        // assert that the transaction inserted one tuple into neworder and order each, four tuples into orderline, and
         //  did not change the number of tuples in the other tables
+        for (t, c) in [
+            ("customer", 150000),
+            ("district", 50),
+            ("history", 150000),
+            ("item", 100000),
+            ("neworder", 45001),
+            ("order", 150001),
+            ("orderline", 1425568),
+            ("stock", 500000),
+            ("warehouse", 5),
+        ] {
+            assert_eq!(c, db.get_table(t).unwrap().count());
+        }
 
-        // todo: assert that d_next_o_id = 3002 for [d_id = 1, d_w_id = 4] in district
+        // assert that d_next_o_id = 3002 for [d_id = 1, d_w_id = 4] in district
+        let table_district = db.get_table("district").unwrap();
+        let d = *table_district
+            .rowid_where(
+                [
+                    ("d_id", Filter::Eq(&Integer::new(1))),
+                    ("d_w_id", Filter::Eq(&Integer::new(4))),
+                ]
+                .into_iter(),
+            )
+            .get(0)
+            .unwrap();
+        assert_eq!(
+            Integer::new(3002),
+            *table_district.get("d_next_o_id").unwrap().get(d)
+        );
 
-        // todo: look up [no_o_id = 3001, no_d_id = 1, no_w_id = 4] in neworder
+        // look up [no_o_id = 3001, no_d_id = 1, no_w_id = 4] in neworder
+        assert!(
+            db.get_table("neworder")
+                .unwrap()
+                .rowid_where(
+                    [
+                        ("no_o_id", Filter::Eq(&Integer::new(3001))),
+                        ("no_d_id", Filter::Eq(&Integer::new(1))),
+                        ("no_w_id", Filter::Eq(&Integer::new(4)))
+                    ]
+                    .into_iter()
+                )
+                .get(0)
+                .is_some()
+        );
 
-        // todo: assert that o_ol_cnt = 4 and o_all_local = 0 for [o_id = 3001, o_d_id = 1, o_w_id = 4] in order
+        // assert that o_ol_cnt = 4 and o_all_local = 0 for [o_id = 3001, o_d_id = 1, o_w_id = 4] in order
+        let table_order = db.get_table("order").unwrap();
+        let o = *table_order
+            .rowid_where(
+                [
+                    ("o_id", Filter::Eq(&Integer::new(3001))),
+                    ("o_d_id", Filter::Eq(&Integer::new(1))),
+                    ("o_w_id", Filter::Eq(&Integer::new(4))),
+                ]
+                .into_iter(),
+            )
+            .get(0)
+            .unwrap();
+        assert_eq!(
+            Numeric::new(4),
+            *table_order.get("o_ol_cnt").unwrap().get(o)
+        );
+        assert_eq!(
+            Numeric::new(0),
+            *table_order.get("o_all_local").unwrap().get(o)
+        );
 
-        // todo: look up the inserted tuples in orderline and assert that ol_quantity, ol_amount, and ol_dist_info are correct
+        // look up the inserted tuples in orderline and assert that ol_quantity, ol_amount, and ol_dist_info are correct
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 1, ol_i_id = 2000, ol_supply_w_id = 2, ol_delivery_d = 0, ol_quantity = 2, ol_amount = 103.89, ol_dist_info = BNtvegAMKuMUjTFs4DsVSpcN]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 2, ol_i_id = 4000, ol_supply_w_id = 3, ol_delivery_d = 0, ol_quantity = 4, ol_amount = 47.74, ol_dist_info = qPGVnI55KQLBPVsupnpx2DVv]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 3, ol_i_id = 6000, ol_supply_w_id = 4, ol_delivery_d = 0, ol_quantity = 6, ol_amount = 287.73, ol_dist_info = KMBpiXpYSwaMYEYlN4FGtwsa]
         //  - [ol_o_id = 3001, ol_d_id = 1, ol_w_id = 4, ol_number = 4, ol_i_id = 8000, ol_supply_w_id = 1, ol_delivery_d = 0, ol_quantity = 8, ol_amount = 247.29, ol_dist_info = OGRIrXrkKCQkL2Y4aZILws20]
+        let table_ol = db.get_table("orderline").unwrap();
+        for (ol_number, (ol_quantity, ol_amount, ol_dist_info)) in zip(
+            1..=4,
+            [
+                (2, 103_89, "BNtvegAMKuMUjTFs4DsVSpcN"),
+                (4, 47_74, "qPGVnI55KQLBPVsupnpx2DVv"),
+                (6, 287_73, "KMBpiXpYSwaMYEYlN4FGtwsa"),
+                (8, 247_29, "OGRIrXrkKCQkL2Y4aZILws20"),
+            ]
+            .into_iter(),
+        ) {
+            let ol = *table_ol
+                .rowid_where(
+                    [
+                        ("ol_o_id", Filter::Eq(&Integer::new(3001))),
+                        ("ol_d_id", Filter::Eq(&Integer::new(1))),
+                        ("ol_w_id", Filter::Eq(&Integer::new(4))),
+                        ("ol_number", Filter::Eq(&Integer::new(ol_number))),
+                    ]
+                    .into_iter(),
+                )
+                .get(0)
+                .unwrap();
+            assert_eq!(
+                Numeric::new(ol_quantity),
+                *table_ol.get("ol_quantity").unwrap().get(ol)
+            );
+            assert_eq!(
+                Numeric::new(ol_amount),
+                *table_ol.get("ol_amount").unwrap().get(ol)
+            );
+            assert_eq!(
+                Text::input(ol_dist_info, Type::new_text()).unwrap(),
+                *table_ol.get("ol_dist_info").unwrap().get(ol)
+            );
+        }
 
-        // todo: assert that s_quantity was updated in stock
+        // assert that s_quantity was updated in stock
         //  - [s_w_id = 2, s_i_id = 2000]: 58
         //  - [s_w_id = 3, s_i_id = 4000]: 22
         //  - [s_w_id = 4, s_i_id = 6000]: 56
         //  - [s_w_id = 1, s_i_id = 8000]: 5
-
-        todo!()
+        let table_stock = db.get_table("stock").unwrap();
+        for (s_w_id, s_i_id, s_quantity) in
+            [(2, 2000, 58), (3, 4000, 22), (4, 6000, 56), (1, 8000, 5)]
+        {
+            let stock = *table_stock
+                .rowid_where(
+                    [
+                        ("s_w_id", Filter::Eq(&Integer::new(s_w_id))),
+                        ("s_i_id", Filter::Eq(&Integer::new(s_i_id))),
+                    ]
+                    .into_iter(),
+                )
+                .get(0)
+                .unwrap();
+            assert_eq!(
+                Numeric::new(s_quantity),
+                *table_stock.get("s_quantity").unwrap().get(stock)
+            );
+        }
     }
 }
 

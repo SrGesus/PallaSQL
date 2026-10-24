@@ -1,4 +1,4 @@
-use std::iter::zip;
+use std::{cmp::min, iter::zip};
 
 use crate::{
     db::table::{
@@ -14,8 +14,8 @@ pub mod column;
 pub mod filter;
 pub mod index;
 
-const SEGMENT_SIZE: usize = 8_192;
-// const SEGMENT_SIZE: usize = 65_536;
+// const SEGMENT_SIZE: usize = 8_192;
+const SEGMENT_SIZE: usize = 65_536;
 
 /// Represents a database table with its schema information and data.
 ///
@@ -52,9 +52,9 @@ impl Table {
     }
 
     pub fn push_rows(&mut self, mut rows: impl Iterator<Item: Iterator<Item: ToType>>) {
+        let old_count = self.count();
         loop {
-            let old_count = self.count();
-            let mut rows: Vec<_> = rows.by_ref().take(self.seg_rem()).collect();
+            let mut rows: Vec<_> = rows.by_ref().take(min(SEGMENT_SIZE, 8_192)).collect();
             if rows.is_empty() {
                 break;
             }
@@ -62,8 +62,8 @@ impl Table {
             for c in &mut self.cols {
                 c.push(rows.iter_mut().map(|i| i.next().unwrap()));
             }
-            self.update_pk(old_count);
         }
+        self.update_pk(old_count);
     }
 
     pub fn push_cols(&mut self, cols: impl Iterator<Item: ExactSizeIterator<Item: ToType>>) {

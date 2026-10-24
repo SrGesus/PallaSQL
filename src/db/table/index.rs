@@ -1,10 +1,10 @@
-use std::{collections::HashMap, marker::PhantomData};
+use std::collections::HashMap;
 
 use smallvec::SmallVec;
 
 use crate::{
     db::table::{column::Column, filter::Filter},
-    types::{AsType, Type},
+    types::AsType,
 };
 
 #[derive(Hash, Eq, PartialEq, PartialOrd, Ord)]

@@ -4,7 +4,7 @@
 //! integers, strings, decimals, and timestamps. All types support parsing from strings
 //! and display formatting.
 
-use std::{error::Error, hash::Hash, mem::transmute, ptr::slice_from_raw_parts};
+use std::{error::Error, hash::Hash, ptr::slice_from_raw_parts};
 
 use crate::util::io::Output;
 
