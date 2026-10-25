@@ -3,8 +3,10 @@
 //! Implement a SQL Read-Eval-Print Loop (REPL) that provides an
 //! interactive interface for executing SQL DDL and DQL statements.
 
-use std::error::Error;
-use std::io;
+use std::env::args;
+use std::io::{self, IsTerminal, Stdout};
+use std::time::Duration;
+use std::{error::Error, time::Instant};
 
 use imlab::db::Database;
 use imlab::parser::Parser;
@@ -79,20 +81,15 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     let mut db = Database::default();
 
     // Set up standard I/O for the REPL
+    let stdin = io::stdin();
     let mut stdout = io::stdout();
 
-    let history = Box::new(
-        FileBackedHistory::with_file(500, ".imlab26_history".into())
-            .expect("Error configuring history with file"),
-    );
+    if args().len() > 1 {
+        eprintln!("A REPL for imlab26 MMDB.\n");
+        eprintln!("Usage: sql");
+        return Ok(());
+    }
 
-    let mut line_editor = Reedline::create()
-        .with_validator(Box::new(StatementTerminator))
-        .with_history(history)
-        .use_bracketed_paste(true);
-    let prompt = ImlabPrompt;
-
-    // TODO: Implement the actual REPL loop
     // 1. Read line from stdin
     // 2. Parse SQL using Parser::parse()
     // 3. For each AST statement:
@@ -101,45 +98,91 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     // 4. Print results or errors to stdout
     // 5. Loop until EOF or exit command
 
-    loop {
-        let sig = line_editor.read_line(&prompt);
-        match sig {
-            Ok(Signal::Success(input)) => {
-                let ast = match Parser::default().parse(&input) {
-                    Ok(ast) => ast,
-                    Err(err) => {
-                        eprintln!("Parser Error:\n{}", err);
-                        continue;
-                    }
-                };
+    if stdin.is_terminal() {
+        // Fancy read line if user is using normal stdin
 
-                for ast_stmt in ast.statements {
-                    let mut stmt = match SemanticAnalysis::new(&db).analyze(ast_stmt) {
-                        Ok(ast) => ast,
-                        Err(err) => {
-                            eprintln!("Semantic Error:\n{}", err);
-                            continue;
-                        }
-                    };
+        let history = Box::new(
+            FileBackedHistory::with_file(50, ".imlab26_history".into())
+                .expect("Error configuring history with file"),
+        );
 
-                    if let Err(err) = stmt.prepare(&mut db) {
-                        eprintln!("Prepare Error:\n{}", err);
-                        continue;
-                    }
+        let mut line_editor = Reedline::create()
+            .with_validator(Box::new(StatementTerminator))
+            .with_history(history)
+            .use_bracketed_paste(true);
+        let prompt = ImlabPrompt;
 
-                    if let Err(err) = stmt.execute(&mut db, &mut stdout) {
-                        eprintln!("Execute Error:\n{}", err);
-                        continue;
-                    }
+        loop {
+            let sig = line_editor.read_line(&prompt);
+            match sig {
+                Ok(Signal::Success(input)) => {
+                    execute(&mut db, &input, &mut stdout);
+                }
+                Ok(Signal::CtrlC) => continue,
+                Ok(Signal::CtrlD) => break,
+                x => {
+                    println!("Event: {:?}", x);
                 }
             }
-            Ok(Signal::CtrlC) => continue,
-            Ok(Signal::CtrlD) => break,
-            x => {
-                println!("Event: {:?}", x);
+        }
+    } else {
+        let mut input = String::new();
+        loop {
+            let n = stdin.read_line(&mut input)?;
+
+            if n == 0 {
+                break;
+            }
+
+            if input.trim_end().ends_with(";") {
+                execute(&mut db, &input, &mut stdout);
+
+                input.clear();
             }
         }
     }
-    // let _ = rl.save_history("history.txt");
     Ok(())
+}
+
+fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
+    let ast = match Parser::default().parse(&input) {
+        Ok(ast) => ast,
+        Err(err) => {
+            eprintln!("Parser Error:\n{}", err);
+            return;
+        }
+    };
+
+    let mut total = Duration::default();
+    let count = ast.statements.len();
+    for ast_stmt in ast.statements {
+        let mut stmt = match SemanticAnalysis::new(db).analyze(ast_stmt) {
+            Ok(ast) => ast,
+            Err(err) => {
+                eprintln!("Semantic Error:\n{}", err);
+                return;
+            }
+        };
+
+        if let Err(err) = stmt.prepare(db) {
+            eprintln!("Prepare Error:\n{}", err);
+            return;
+        }
+
+        let now = Instant::now();
+        if let Err(err) = stmt.execute(db, stdout) {
+            eprintln!("Execute Error:\n{}", err);
+            return;
+        }
+        let elapsed = now.elapsed();
+        total += elapsed;
+        println!("Executed query in {}ms", elapsed.as_millis());
+    }
+    if count > 1 {
+        println!(
+            "Total execution time for {} queries: {}ms",
+            count,
+            total.as_millis()
+        );
+    }
 }
