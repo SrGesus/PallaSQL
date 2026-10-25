@@ -8,7 +8,6 @@
 (?i:copy) "COPY"
 
 (?i:table) "TABLE"
-(?i:view) "VIEW"
 (?i:delimiter) "DELIMITER"
 (?i:from) "FROM"
 
@@ -25,7 +24,7 @@
 (?i:primary) "PRIMARY"
 (?i:key) "KEY"
 
-[a-z][a-z0-9]* "IDENTIFIER"
+[A-Za-z_@#][A-Za-z0-9_@#$]* "IDENTIFIER"
 [0-9]+ "INTEGER_VALUE"
 \'(\\.|[^\\\'])*\' "STRING_VALUE"
 [ \t\n]+ ;

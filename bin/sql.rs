@@ -10,6 +10,65 @@ use imlab::db::Database;
 use imlab::parser::Parser;
 use imlab::semana::SemanticAnalysis;
 
+use reedline::{
+    FileBackedHistory, Prompt, PromptHistorySearchStatus, Reedline, Signal, ValidationResult,
+    Validator,
+};
+
+/// Just a validator for reedline, ends prompt when line ends in ;
+struct StatementTerminator;
+
+impl Validator for StatementTerminator {
+    fn validate(&self, stmts: &str) -> ValidationResult {
+        if stmts.is_empty() {
+            ValidationResult::Complete
+        } else if stmts.trim_end().ends_with(";") {
+            ValidationResult::Complete
+        } else {
+            ValidationResult::Incomplete
+        }
+    }
+}
+
+/// Our cool but simple prompt
+struct ImlabPrompt;
+
+impl Prompt for ImlabPrompt {
+    fn render_prompt_left(&self) -> std::borrow::Cow<'_, str> {
+        "imlab26".into()
+    }
+
+    fn render_prompt_right(&self) -> std::borrow::Cow<'_, str> {
+        "".into()
+    }
+
+    fn render_prompt_indicator(
+        &self,
+        _prompt_mode: reedline::PromptEditMode,
+    ) -> std::borrow::Cow<'_, str> {
+        "> ".into()
+    }
+
+    fn render_prompt_multiline_indicator(&self) -> std::borrow::Cow<'_, str> {
+        "     :|  ".into()
+    }
+
+    fn render_prompt_history_search_indicator(
+        &self,
+        history_search: reedline::PromptHistorySearch,
+    ) -> std::borrow::Cow<'_, str> {
+        let prefix = match history_search.status {
+            PromptHistorySearchStatus::Passing => "",
+            PromptHistorySearchStatus::Failing => "failing ",
+        };
+
+        std::borrow::Cow::Owned(format!(
+            "({}reverse-search: {}) ",
+            prefix, history_search.term
+        ))
+    }
+}
+
 /// Main entry point for the SQL REPL.
 ///
 /// Creates a database instance and enters an interactive loop where users
@@ -21,7 +80,17 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     // Set up standard I/O for the REPL
     let stdin = io::stdin();
-    let stdout = io::stdout();
+    let mut stdout = io::stdout();
+
+    let history = Box::new(
+        FileBackedHistory::with_file(500, ".imlab26_history".into())
+            .expect("Error configuring history with file"),
+    );
+
+    let mut line_editor = Reedline::create()
+        .with_validator(Box::new(StatementTerminator))
+        .with_history(history);
+    let prompt = ImlabPrompt;
 
     // TODO: Implement the actual REPL loop
     // 1. Read line from stdin
@@ -32,5 +101,45 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     // 4. Print results or errors to stdout
     // 5. Loop until EOF or exit command
 
-    todo!()
+    loop {
+        let sig = line_editor.read_line(&prompt);
+        match sig {
+            Ok(Signal::Success(input)) => {
+                let ast = match Parser::default().parse(&input) {
+                    Ok(ast) => ast,
+                    Err(err) => {
+                        eprintln!("Parser Error:\n{}", err);
+                        continue;
+                    }
+                };
+
+                for ast_stmt in ast.statements {
+                    let mut stmt = match SemanticAnalysis::new(&db).analyze(&ast_stmt) {
+                        Ok(ast) => ast,
+                        Err(err) => {
+                            eprintln!("Error:\n{}", err);
+                            continue;
+                        }
+                    };
+
+                    if let Err(err) = stmt.prepare(&mut db) {
+                        eprintln!("Error:\n{}", err);
+                        continue;
+                    }
+
+                    if let Err(err) = stmt.execute(&mut db, &mut stdout) {
+                        eprintln!("Error executing statement:\n{}", err);
+                        continue;
+                    }
+                }
+            }
+            Ok(Signal::CtrlC) => continue,
+            Ok(Signal::CtrlD) => break,
+            x => {
+                println!("Event: {:?}", x);
+            }
+        }
+    }
+    // let _ = rl.save_history("history.txt");
+    Ok(())
 }

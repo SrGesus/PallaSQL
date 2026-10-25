@@ -36,11 +36,15 @@ impl SemanticAnalysis<'_> {
     /// Analyzes an AST statement and converts it to an executable Statement.
     pub fn analyze(&self, stmt: &ast::Statement) -> Result<Box<dyn Statement>, Box<dyn Error>> {
         // TODO: Dispatch to the analysis of the respective statement type
-
-        todo!()
+        Ok(match stmt {
+            ast::Statement::CreateTable(stmt) => Box::from(self.analyze_create_stmt(stmt)?),
+            ast::Statement::CopyTable(stmt) => Box::from(self.analyze_copy_stmt(stmt)?),
+        })
     }
 
     /// Analyzes a COPY statement AST node.
+    /// - Table name exists
+    /// - File exists
     fn analyze_copy_stmt(&self, stmt: &ast::CopyTable) -> Result<CopyStatement, Box<dyn Error>> {
         // TODO: Implement validation logic for COPY statements
 
@@ -89,7 +93,7 @@ mod tests {
     fn semana_analyze() {
         let mut db = Database::default();
 
-        analyze(&db, "create table foo ();").unwrap();
+        // analyze(&db, "create table foo ();").unwrap(); // No columness tables!
         analyze(
             &db,
             "create table foo (a integer not null, b integer not null, primary key (a));",

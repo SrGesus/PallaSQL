@@ -13,36 +13,7 @@
 pub struct AST {
     /// Parsed SQL statements, which the semantic analysis converts into executable Statement objects
     pub statements: Vec<Statement>,
-    // TODO: Remove the foos once you replaced the toy grammar with your SQL grammar
-    pub foos: Vec<Foo>,
 }
-
-/// AST node for a "Foo" declaration in the toy format.
-#[derive(Debug)]
-pub struct Foo {
-    /// Name of the foo declaration
-    pub name: String,
-    // /// List of member fields with their types
-    // pub members: Vec<Member>,
-}
-
-// /// AST node for a member field within a Foo declaration.
-// #[derive(Debug)]
-// pub struct Member {
-//     /// Name of the member field
-//     pub name: String,
-//     /// Type of the member field
-//     pub r#type: Type,
-// }
-
-// /// AST representation of data types in the toy format.
-// #[derive(Debug)]
-// pub enum Type {
-//     /// Integer type
-//     Integer,
-//     /// Fixed-length character type with specified length
-//     Char(u64),
-// }
 
 // ============================================================================
 // SQL AST Nodes

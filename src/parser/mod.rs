@@ -101,7 +101,37 @@ mod tests {
     #[test]
     fn parse_create() {
         let p = Parser::default();
-        p.parse("create table bar9 ( x integer );").unwrap();
+        p.parse(
+            "
+            create table warehouse (
+                w_id integer not null,
+                w_name varchar(10) not null,
+                w_street_1 varchar(20) not null,
+                w_street_2 varchar(20) not null,
+                w_city varchar(20) not null,
+                w_state char(2) not null,
+                w_zip char(9) not null,
+                w_tax numeric(4, 4) not null,
+                w_ytd numeric(12, 2) not null,
+                primary key (w_id)
+            );
+
+            create table district (
+                d_id integer not null,
+                d_w_id integer not null,
+                d_name varchar(10) not null,
+                d_street_1 varchar(20) not null,
+                d_street_2 varchar(20) not null,
+                d_city varchar(20) not null,
+                d_state char(2) not null,
+                d_zip char(9) not null,
+                d_tax numeric(4, 4) not null,
+                d_ytd numeric(12, 2) not null,
+                d_next_o_id integer not null,
+                primary key (d_w_id, d_id)
+            );",
+        )
+        .unwrap();
     }
 
     #[test]

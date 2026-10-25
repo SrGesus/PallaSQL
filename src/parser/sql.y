@@ -3,7 +3,7 @@
 %%
 StatementList -> Result<AST, Box<dyn Error>>:
     Statement ';' StatementList { let mut ast = $3?; ast.statements.insert(0, $1?); Ok(ast) }
-    | %empty { Ok(AST { statements: vec![], foos: vec![] }) }
+    | %empty { Ok(AST { statements: vec![] }) }
     ;
 
 Statement -> Result<Statement, Box<dyn Error>>:

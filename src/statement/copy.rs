@@ -5,29 +5,61 @@
 //! formats with configurable delimiters.
 
 use std::error::Error;
-use std::io::Write;
+use std::io::{Read as _, Write};
+use std::os::unix::fs::MetadataExt;
 
 use crate::db::Database;
+use crate::parser::ast;
 use crate::statement::Statement;
 
 /// Executable COPY statement for loading data from files.
 #[derive(Debug)]
 pub struct CopyStatement {
-    // todo
+    /// Table to copy data into
+    pub table: String,
+    /// File to copy data from
+    pub file: String,
+    /// Delimiter used in the file (default is '|' for TPC-C files)
+    pub delimiter: String,
+    /// File contents
+    pub file_contents: String,
 }
 
 impl Statement for CopyStatement {
     /// Prepares the COPY statement for execution.
     fn prepare(&mut self, db: &mut Database) -> Result<(), Box<dyn Error>> {
-        // TODO: Implement COPY preparation
+        let mut file = std::fs::File::open(&self.file)?;
 
-        todo!()
+        let mut buf = Vec::with_capacity(file.metadata()?.size() as usize);
+        file.read_to_end(&mut buf)?;
+        self.file_contents = unsafe { String::from_utf8_unchecked(buf) };
+        Ok(())
     }
 
     /// Executes the COPY statement.
     fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
-        // TODO: Implement data loading
+        let table = db.get_table_mut(&self.table).unwrap();
+        let num = table.push_rows(self.file_contents.lines().map(|line| line.split('|')));
 
-        todo!()
+        out.write_all(
+            format!(
+                "Copied {} rows into table {} from {}",
+                num, self.table, self.file
+            )
+            .as_bytes(),
+        )?;
+
+        Ok(())
+    }
+}
+
+impl From<ast::CopyTable> for CopyStatement {
+    fn from(value: ast::CopyTable) -> Self {
+        Self {
+            table: value.table,
+            file: value.file,
+            delimiter: value.delimiter,
+            file_contents: String::new(),
+        }
     }
 }

@@ -15,8 +15,8 @@ path = "bin/tpcc.rs"
 name = "sql"
 path = "bin/sql.rs"
 
-[target.x86_64-unknown-linux-gnu]
-rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
+#[target.x86_64-unknown-linux-gnu]
+#rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
 
 [dependencies]
 rand = "0.10"
@@ -25,6 +25,7 @@ lrlex = "0.15"
 lrpar = "0.15"
 hotpath = "0.28"
 smallvec = "1.16.4"
+reedline = "0.52.1"
 
 [features]
 hotpath = ["hotpath/hotpath"]

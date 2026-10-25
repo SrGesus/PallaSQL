@@ -51,7 +51,7 @@ impl Table {
         unsafe { self.cols.get(0).unwrap_unchecked().seg_rem() }
     }
 
-    pub fn push_rows(&mut self, mut rows: impl Iterator<Item: Iterator<Item: ToType>>) {
+    pub fn push_rows(&mut self, mut rows: impl Iterator<Item: Iterator<Item: ToType>>) -> usize {
         let old_count = self.count();
         loop {
             let mut rows: Vec<_> = rows.by_ref().take(min(SEGMENT_SIZE, 8_192)).collect();
@@ -64,6 +64,8 @@ impl Table {
             }
         }
         self.update_pk(old_count);
+
+        return self.count() - old_count;
     }
 
     pub fn push_cols(&mut self, cols: impl Iterator<Item: ExactSizeIterator<Item: ToType>>) {

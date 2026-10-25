@@ -3,4 +3,5 @@
 .rustup
 .direnv
 .envrc
+.imlab*
 /data/tpcc
