@@ -25,6 +25,7 @@ pub const SEGMENT_SIZE: usize = 65_536;
 ///
 /// Contains metadata about table columns, types, as well as the actual
 /// data (stored as column-store).
+#[derive(Debug, Clone)]
 pub struct Table {
     pub id: String,
     pub cols: Vec<Column<SEGMENT_SIZE>>,

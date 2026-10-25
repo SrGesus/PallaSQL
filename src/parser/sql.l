@@ -27,4 +27,5 @@
 [A-Za-z_@#][A-Za-z0-9_@#$]* "IDENTIFIER"
 [0-9]+ "INTEGER_VALUE"
 \'(\\.|[^\\\'])*\' "STRING_VALUE"
+\"(\\.|[^\\\"])*\" "QUOTED_IDENTIFIER"
 [ \t\n]+ ;

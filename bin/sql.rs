@@ -79,7 +79,6 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     let mut db = Database::default();
 
     // Set up standard I/O for the REPL
-    let stdin = io::stdin();
     let mut stdout = io::stdout();
 
     let history = Box::new(
@@ -89,7 +88,8 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     let mut line_editor = Reedline::create()
         .with_validator(Box::new(StatementTerminator))
-        .with_history(history);
+        .with_history(history)
+        .use_bracketed_paste(true);
     let prompt = ImlabPrompt;
 
     // TODO: Implement the actual REPL loop
@@ -117,18 +117,18 @@ pub fn main() -> Result<(), Box<dyn Error>> {
                     let mut stmt = match SemanticAnalysis::new(&db).analyze(ast_stmt) {
                         Ok(ast) => ast,
                         Err(err) => {
-                            eprintln!("Error:\n{}", err);
+                            eprintln!("Semantic Error:\n{}", err);
                             continue;
                         }
                     };
 
                     if let Err(err) = stmt.prepare(&mut db) {
-                        eprintln!("Error:\n{}", err);
+                        eprintln!("Prepare Error:\n{}", err);
                         continue;
                     }
 
                     if let Err(err) = stmt.execute(&mut db, &mut stdout) {
-                        eprintln!("Error executing statement:\n{}", err);
+                        eprintln!("Execute Error:\n{}", err);
                         continue;
                     }
                 }

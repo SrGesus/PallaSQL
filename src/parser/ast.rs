@@ -97,13 +97,13 @@ impl TryInto<types::Type> for Type {
             Type::Numeric(p, s) => {
                 if p == 0 || p > numeric::MAX_PRECISION_NUMERIC {
                     Err(format!(
-                        "NUMERIC precision must be between 1 and {}",
+                        "NUMERIC precision must be between 1 and {}.",
                         numeric::MAX_PRECISION_NUMERIC
                     ))?;
                 }
                 if s > numeric::MAX_SCALE_NUMERIC {
                     Err(format!(
-                        "NUMERIC scale must be between 0 and {}",
+                        "NUMERIC scale must be between 0 and {}.",
                         numeric::MAX_SCALE_NUMERIC
                     ))?;
                 }
@@ -111,16 +111,16 @@ impl TryInto<types::Type> for Type {
             }
             Type::Char(p) => {
                 if p == 0 {
-                    Err("CHAR length must be at least 1")?;
+                    Err("CHAR length must be at least 1.")?;
                 }
                 types::Type::new_char(p)
-            },
+            }
             Type::VarChar(p) => {
                 if p == 0 {
-                    Err("VARCHAR length must be at least 1")?;
+                    Err("VARCHAR length must be at least 1.")?;
                 }
                 types::Type::new_varchar(p)
-            },
+            }
             Type::Text => types::Type::new_text(),
             Type::Timestamp => types::Type::new_timestamp(),
         })

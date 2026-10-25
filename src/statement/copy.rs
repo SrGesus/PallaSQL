@@ -28,6 +28,7 @@ pub struct CopyStatement {
 impl Statement for CopyStatement {
     /// Prepares the COPY statement for execution.
     fn prepare(&mut self, _db: &mut Database) -> Result<(), Box<dyn Error>> {
+        // Copy file to memory
         let mut file = std::fs::File::open(&self.file)?;
 
         let mut buf = Vec::with_capacity(file.metadata()?.size() as usize);
@@ -43,7 +44,7 @@ impl Statement for CopyStatement {
 
         out.write_all(
             format!(
-                "Copied {} rows into table {} from {}",
+                "Copied {} rows into table {} from {}\n",
                 num, self.table, self.file
             )
             .as_bytes(),

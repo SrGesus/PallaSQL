@@ -111,12 +111,22 @@ pub struct ColumnGen<const LEN: usize, T: TypeTrait> {
     pub count: usize,
 }
 
+impl<const LEN: usize, T: TypeTrait> Clone for ColumnGen<LEN, T> {
+    fn clone(&self) -> Self {
+        Self {
+            id: self.id.clone(),
+            r#type: self.r#type.clone(),
+            segs: Vec::new(),
+            count: 0,
+        }
+    }
+}
+
 impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
     pub fn new(id: String, r#type: Type) -> Self {
         Self {
             id,
             r#type,
-            // TODO: increase to 1 segment after making sure everything works fine
             segs: vec![],
             count: 0,
         }
@@ -250,7 +260,7 @@ impl<const LEN: usize, T: TypeTrait> Drop for ColumnGen<LEN, T> {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Column<const LEN: usize> {
     Bool(ColumnGen<LEN, Bool>),
     Integer(ColumnGen<LEN, Integer>),

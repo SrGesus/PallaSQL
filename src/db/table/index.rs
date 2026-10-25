@@ -7,7 +7,7 @@ use crate::{
     types::AsType,
 };
 
-#[derive(Hash, Eq, PartialEq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Hash, Eq, PartialEq, PartialOrd, Ord)]
 pub struct HashKey {
     v: SmallVec<[u8; 32]>,
 }
@@ -40,6 +40,7 @@ impl HashKey {
     }
 }
 
+#[derive(Debug, Clone)]
 pub struct HashMapIndex {
     keys: Vec<String>,
     rowids: HashMap<HashKey, usize>,

@@ -1,5 +1,5 @@
 %start StatementList
-%avoid_insert "IDENTIFIER" "INTEGER_VALUE" "STRING_VALUE"
+%avoid_insert "IDENTIFIER" "INTEGER_VALUE" "STRING_VALUE" "QUOTED_IDENTIFIER"
 %%
 StatementList -> Result<AST, Box<dyn Error>>:
     Statement ';' StatementList { let mut ast = $3?; ast.statements.insert(0, $1?); Ok(ast) }
@@ -36,11 +36,7 @@ StringLiteral -> Result<String, Box<dyn Error>>:
     ;
 
 TableIdentifier -> Result<String, Box<dyn Error>>:
-    'IDENTIFIER'
-      {
-        let str = $lexer.span_str($1?.span());
-        Ok(str.to_string())
-      }
+    Identifier { $1 }
     ;
 
 TableMemberList -> Result<(Vec<Column>, Vec<String>), Box<dyn Error>>:
@@ -96,6 +92,11 @@ Identifier -> Result<String, Box<dyn Error>>:
       {
         let str = $lexer.span_str($1?.span());
         Ok(str.to_string())
+      }
+    | 'QUOTED_IDENTIFIER'
+      {
+        let str = $lexer.span_str($1?.span());
+        Ok(str[1..str.len()-1].to_string())
       }
     ;
 
