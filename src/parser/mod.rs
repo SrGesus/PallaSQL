@@ -63,12 +63,24 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::types::Type;
-    use ast::{Column, CopyTable, CreateTable, Statement, Table};
+    use crate::types::{Tag, Type};
+    use ast::{self, Column, CopyTable, CreateTable, Statement, Table};
 
     /// Parses the input and returns the parsed statements.
     fn parse(input: &str) -> Vec<Statement> {
         Parser::default().parse(input).unwrap().statements
+    }
+
+    fn type_to_ast(r#type: Type) -> ast::Type {
+        match r#type.r#type() {
+            Tag::Bool => ast::Type::Bool,
+            Tag::Integer => ast::Type::Integer,
+            Tag::Numeric => ast::Type::Numeric(r#type.precision(), r#type.scale()),
+            Tag::Char => ast::Type::Char(r#type.precision()),
+            Tag::Text => ast::Type::Text,
+            Tag::VarChar => ast::Type::VarChar(r#type.precision()),
+            Tag::Timestamp => ast::Type::Timestamp,
+        }
     }
 
     /// Builds the expected AST of a create table statement.
@@ -80,8 +92,9 @@ mod tests {
                     .iter()
                     .map(|&(id, r#type)| Column {
                         id: id.to_string(),
-                        r#type,
+                        r#type: type_to_ast(r#type),
                         primary_key: false,
+                        nullable: r#type.is_nullable(),
                     })
                     .collect(),
                 primary_key: primary_key.iter().map(|c| c.to_string()).collect(),

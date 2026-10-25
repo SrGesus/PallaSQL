@@ -7,6 +7,8 @@
 //!
 //! Currently implements a toy "FOO" format for demonstration purposes.
 
+use crate::types::{self, numeric};
+
 /// Root AST node representing multiple parsed SQL statements.
 #[derive(Debug)]
 #[allow(clippy::upper_case_acronyms)]
@@ -53,9 +55,76 @@ pub struct Column {
     /// Name of the column
     pub id: String,
     /// Type of the column
-    pub r#type: crate::types::Type,
+    pub r#type: Type,
     ///
     pub primary_key: bool,
+    /// Whether Column is nullable
+    pub nullable: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Type {
+    Bool,
+    Integer,
+    Numeric(u32, u16),
+    Char(u32),
+    VarChar(u32),
+    Text,
+    Timestamp,
+}
+
+impl From<types::Type> for Type {
+    fn from(value: types::Type) -> Self {
+        match value.r#type() {
+            types::Tag::Bool => Type::Bool,
+            types::Tag::Integer => Type::Integer,
+            types::Tag::Numeric => Type::Numeric(value.precision(), value.scale()),
+            types::Tag::Char => Type::Char(value.precision()),
+            types::Tag::Text => Type::Text,
+            types::Tag::VarChar => Type::VarChar(value.precision()),
+            types::Tag::Timestamp => Type::Timestamp,
+        }
+    }
+}
+
+impl TryInto<types::Type> for Type {
+    type Error = Box<dyn std::error::Error>;
+
+    fn try_into(self) -> Result<types::Type, Self::Error> {
+        Ok(match self {
+            Type::Bool => types::Type::new_bool(),
+            Type::Integer => types::Type::new_integer(),
+            Type::Numeric(p, s) => {
+                if p == 0 || p > numeric::MAX_PRECISION_NUMERIC {
+                    Err(format!(
+                        "NUMERIC precision must be between 1 and {}",
+                        numeric::MAX_PRECISION_NUMERIC
+                    ))?;
+                }
+                if s > numeric::MAX_SCALE_NUMERIC {
+                    Err(format!(
+                        "NUMERIC scale must be between 0 and {}",
+                        numeric::MAX_SCALE_NUMERIC
+                    ))?;
+                }
+                types::Type::new_numeric(p, s)
+            }
+            Type::Char(p) => {
+                if p == 0 {
+                    Err("CHAR length must be at least 1")?;
+                }
+                types::Type::new_char(p)
+            },
+            Type::VarChar(p) => {
+                if p == 0 {
+                    Err("VARCHAR length must be at least 1")?;
+                }
+                types::Type::new_varchar(p)
+            },
+            Type::Text => types::Type::new_text(),
+            Type::Timestamp => types::Type::new_timestamp(),
+        })
+    }
 }
 
 /// AST node for COPY TABLE statements.

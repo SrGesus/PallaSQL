@@ -5,15 +5,15 @@ use std::{mem::MaybeUninit, slice::SliceIndex};
 
 use crate::{
     db::table::filter::Filter,
-    parser::ast,
     types::{AsType as _, Tag, ToType, Type, TypeTrait, prelude::*},
 };
 
 // Add min and max in segments to skip entire segments in scans
-const MIN_MAX_SEG: bool = true;
+const MIN_MAX_SEG: bool = false;
 
 /// Represents a Column Segment
 // LEN is row capacity
+#[derive(Debug)]
 pub struct Segment<const LEN: usize, T: TypeTrait> {
     pub items: [MaybeUninit<T>; LEN],
     pub min: usize,
@@ -103,6 +103,7 @@ impl<const LEN: usize, T: TypeTrait> Segment<LEN, T> {
     }
 }
 
+#[derive(Debug)]
 pub struct ColumnGen<const LEN: usize, T: TypeTrait> {
     pub id: String,
     pub r#type: Type,
@@ -111,10 +112,10 @@ pub struct ColumnGen<const LEN: usize, T: TypeTrait> {
 }
 
 impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
-    pub fn new(column: ast::Column) -> Self {
+    pub fn new(id: String, r#type: Type) -> Self {
         Self {
-            id: column.id,
-            r#type: column.r#type,
+            id,
+            r#type,
             // TODO: increase to 1 segment after making sure everything works fine
             segs: vec![],
             count: 0,
@@ -249,6 +250,7 @@ impl<const LEN: usize, T: TypeTrait> Drop for ColumnGen<LEN, T> {
     }
 }
 
+#[derive(Debug)]
 pub enum Column<const LEN: usize> {
     Bool(ColumnGen<LEN, Bool>),
     Integer(ColumnGen<LEN, Integer>),
@@ -258,13 +260,15 @@ pub enum Column<const LEN: usize> {
 }
 
 impl<const LEN: usize> Column<LEN> {
-    pub fn new(column: ast::Column) -> Self {
-        match column.r#type.r#type() {
-            Tag::Bool => Self::Bool(<ColumnGen<LEN, Bool>>::new(column)),
-            Tag::Integer => Self::Integer(<ColumnGen<LEN, Integer>>::new(column)),
-            Tag::Numeric => Self::Numeric(<ColumnGen<LEN, Numeric>>::new(column)),
-            Tag::VarChar | Tag::Char | Tag::Text => Self::Text(<ColumnGen<LEN, Text>>::new(column)),
-            Tag::Timestamp => Self::Timestamp(<ColumnGen<LEN, Timestamp>>::new(column)),
+    pub fn new(id: String, r#type: Type) -> Self {
+        match r#type.r#type() {
+            Tag::Bool => Self::Bool(<ColumnGen<LEN, Bool>>::new(id, r#type)),
+            Tag::Integer => Self::Integer(<ColumnGen<LEN, Integer>>::new(id, r#type)),
+            Tag::Numeric => Self::Numeric(<ColumnGen<LEN, Numeric>>::new(id, r#type)),
+            Tag::VarChar | Tag::Char | Tag::Text => {
+                Self::Text(<ColumnGen<LEN, Text>>::new(id, r#type))
+            }
+            Tag::Timestamp => Self::Timestamp(<ColumnGen<LEN, Timestamp>>::new(id, r#type)),
         }
     }
 

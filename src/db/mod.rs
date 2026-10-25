@@ -5,8 +5,6 @@
 use std::collections::HashMap;
 use std::error::Error;
 
-use crate::parser::ast::Table as ASTTable;
-
 pub mod table;
 pub use table::*;
 
@@ -19,13 +17,13 @@ pub struct Database {
 
 impl Database {
     /// Creates a new table in the database.
-    pub fn create_table(&mut self, table: ASTTable) -> Result<(), Box<dyn Error>> {
+    pub fn create_table(&mut self, table: Table) -> Result<(), Box<dyn Error>> {
         if self.tables.contains_key(&table.id) {
             // TODO: Error
-            todo!()
+            Err(format!("Table named {} already exists", table.id))?;
         }
 
-        self.tables.insert(table.id.clone(), Table::new(table));
+        self.tables.insert(table.id.clone(), table);
         Ok(())
     }
 

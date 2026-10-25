@@ -114,7 +114,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
                 };
 
                 for ast_stmt in ast.statements {
-                    let mut stmt = match SemanticAnalysis::new(&db).analyze(&ast_stmt) {
+                    let mut stmt = match SemanticAnalysis::new(&db).analyze(ast_stmt) {
                         Ok(ast) => ast,
                         Err(err) => {
                             eprintln!("Error:\n{}", err);

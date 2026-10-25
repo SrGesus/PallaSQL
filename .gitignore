@@ -5,3 +5,4 @@
 .envrc
 .imlab*
 /data/tpcc
+*.tar*

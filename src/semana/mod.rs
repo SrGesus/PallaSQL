@@ -12,6 +12,7 @@
 use std::error::Error;
 
 use crate::db::Database;
+use crate::db::column::Column;
 use crate::parser::ast;
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
@@ -34,7 +35,7 @@ impl SemanticAnalysis<'_> {
     }
 
     /// Analyzes an AST statement and converts it to an executable Statement.
-    pub fn analyze(&self, stmt: &ast::Statement) -> Result<Box<dyn Statement>, Box<dyn Error>> {
+    pub fn analyze(&self, stmt: ast::Statement) -> Result<Box<dyn Statement>, Box<dyn Error>> {
         // TODO: Dispatch to the analysis of the respective statement type
         Ok(match stmt {
             ast::Statement::CreateTable(stmt) => Box::from(self.analyze_create_stmt(stmt)?),
@@ -45,7 +46,7 @@ impl SemanticAnalysis<'_> {
     /// Analyzes a COPY statement AST node.
     /// - Table name exists
     /// - File exists
-    fn analyze_copy_stmt(&self, stmt: &ast::CopyTable) -> Result<CopyStatement, Box<dyn Error>> {
+    fn analyze_copy_stmt(&self, _stmt: ast::CopyTable) -> Result<CopyStatement, Box<dyn Error>> {
         // TODO: Implement validation logic for COPY statements
 
         todo!()
@@ -61,11 +62,22 @@ impl SemanticAnalysis<'_> {
     /// - Primary key references valid columns
     fn analyze_create_stmt(
         &self,
-        stmt: &ast::CreateTable,
+        stmt: ast::CreateTable,
     ) -> Result<CreateStatement, Box<dyn Error>> {
-        // TODO: Implement validation logic for CREATE TABLE statements
+        if let Some(_) = self.db.get_table(&stmt.table.id) {
+            Err(format!("Table {} already exists.", &stmt.table.id))?;
+        }
 
-        todo!()
+        let mut columns = vec![];
+        for c in stmt.table.columns {
+            columns.push(Column::new(c.id, c.r#type.try_into()?));
+        }
+
+        Ok(CreateStatement {
+            id: stmt.table.id,
+            columns,
+            primary_key: stmt.table.primary_key
+        })
     }
 }
 
@@ -77,13 +89,13 @@ mod tests {
     /// Parses the input and analyzes its first statement.
     fn analyze(db: &Database, input: &str) -> Result<Box<dyn Statement>, Box<dyn Error>> {
         let ast = Parser::default().parse(input).unwrap();
-        SemanticAnalysis::new(db).analyze(&ast.statements[0])
+        SemanticAnalysis::new(db).analyze(ast.statements.into_iter().next().unwrap())
     }
 
     /// Parses, analyzes, prepares, and executes all statements of the input.
     fn run(db: &mut Database, input: &str) {
         for stmt in Parser::default().parse(input).unwrap().statements {
-            let mut stmt = SemanticAnalysis::new(db).analyze(&stmt).unwrap();
+            let mut stmt = SemanticAnalysis::new(db).analyze(stmt).unwrap();
             stmt.prepare(db).unwrap();
             stmt.execute(db, &mut std::io::sink()).unwrap();
         }

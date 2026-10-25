@@ -75,7 +75,11 @@ TableMember -> Result<(Option<Column>, Vec<String>), Box<dyn Error>>:
 
 ColumnDef -> Result<Column, Box<dyn Error>>:
     ColumnDef 'PRIMARY' 'KEY' { let mut col = $1?; col.primary_key = true; Ok(col) }
-    | Identifier ColumnType { Ok(Column { id: $1?, r#type: $2?, primary_key: false }) }
+    | Identifier ColumnType
+      {
+        let (r#type, nullable) = $2?;
+        Ok(Column { id: $1?, r#type, primary_key: false, nullable })
+      }
     ;
 
 IdentifierList -> Result<Vec<String>, Box<dyn Error>>:
@@ -95,40 +99,40 @@ Identifier -> Result<String, Box<dyn Error>>:
       }
     ;
 
-ColumnType -> Result<Type, Box<dyn Error>>:
+ColumnType -> Result<(Type, bool), Box<dyn Error>>:
     'BOOL'
       {
-        Ok(Type::new_bool().as_nullable())
+        Ok((Type::Bool, true))
       }
     | 'INTEGER'
       {
-        Ok(Type::new_integer().as_nullable())
+        Ok((Type::Integer, true))
       }
     | 'NUMERIC' '(' 'INTEGER_VALUE' ',' 'INTEGER_VALUE' ')'
       {
         let str = $lexer.span_str($3?.span());
         let str2 = $lexer.span_str($5?.span());
-        Ok(Type::new_numeric(str.parse::<u32>()?, str2.parse::<u16>()?).as_nullable())
+        Ok((Type::Numeric(str.parse::<u32>()?, str2.parse::<u16>()?), true))
       }
     | 'CHAR' '(' 'INTEGER_VALUE' ')'
       {
         let str = $lexer.span_str($3?.span());
-        Ok(Type::new_char(str.parse::<u32>()?).as_nullable())
+        Ok((Type::Char(str.parse::<u32>()?), true))
       }
     | 'VARCHAR' '(' 'INTEGER_VALUE' ')'
       {
         let str = $lexer.span_str($3?.span());
-        Ok(Type::new_varchar(str.parse::<u32>()?).as_nullable())
+        Ok((Type::VarChar(str.parse::<u32>()?), true))
       }
     | 'TEXT'
       {
-        Ok(Type::new_text().as_nullable())
+        Ok((Type::Text, true))
       }
     | 'TIMESTAMP'
       {
-        Ok(Type::new_timestamp().as_nullable())
+        Ok((Type::Timestamp, true))
       }
-    | ColumnType 'NOT' 'NULL' { Ok($1?.as_not_nullable()) }
+    | ColumnType 'NOT' 'NULL' { Ok(($1?.0, false)) }
     ;
 
 %%
@@ -137,4 +141,3 @@ ColumnType -> Result<Type, Box<dyn Error>>:
 
 use std::error::Error;
 use crate::parser::ast::*;
-use crate::types::Type;

@@ -6,7 +6,6 @@ use crate::{
         filter::Filter,
         index::{HashMapIndex, Index},
     },
-    parser::ast,
     types::{AsType, ToType},
 };
 
@@ -14,8 +13,13 @@ pub mod column;
 pub mod filter;
 pub mod index;
 
-// const SEGMENT_SIZE: usize = 8_192;
-const SEGMENT_SIZE: usize = 65_536;
+#[cfg(debug_assertions)]
+pub const SEGMENT_SIZE: usize = 8_192;
+
+// Causes stack overflows in debug mode but worth it in release
+// Doubt would happen in release since the segment should not be in the stack
+#[cfg(not(debug_assertions))]
+pub const SEGMENT_SIZE: usize = 65_536;
 
 /// Represents a database table with its schema information and data.
 ///
@@ -28,16 +32,13 @@ pub struct Table {
 }
 
 impl Table {
-    pub fn new(table: ast::Table) -> Self {
-        assert!(
-            !table.columns.is_empty(),
-            "Cannot create table with no columns."
-        );
+    pub fn new(id: String, cols: Vec<Column<SEGMENT_SIZE>>, pks: Vec<String>) -> Self {
+        assert!(!cols.is_empty(), "Cannot create table with no columns.");
 
         Self {
-            id: table.id,
-            cols: table.columns.into_iter().map(Column::new).collect(),
-            pk: HashMapIndex::new(table.primary_key),
+            id,
+            cols,
+            pk: HashMapIndex::new(pks),
         }
     }
 
@@ -54,6 +55,8 @@ impl Table {
     pub fn push_rows(&mut self, mut rows: impl Iterator<Item: Iterator<Item: ToType>>) -> usize {
         let old_count = self.count();
         loop {
+            let old_count = self.count();
+
             let mut rows: Vec<_> = rows.by_ref().take(min(SEGMENT_SIZE, 8_192)).collect();
             if rows.is_empty() {
                 break;
@@ -62,8 +65,9 @@ impl Table {
             for c in &mut self.cols {
                 c.push(rows.iter_mut().map(|i| i.next().unwrap()));
             }
+
+            self.update_pk(old_count);
         }
-        self.update_pk(old_count);
 
         return self.count() - old_count;
     }
