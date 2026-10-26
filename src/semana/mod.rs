@@ -9,14 +9,23 @@
 //! - Constraint validation (primary keys)
 //! - Scope management and name resolution
 
-use std::error::Error;
+pub mod scope;
 
 use crate::db::column::Column;
 use crate::db::{self, Database};
+use std::error::Error;
+use std::rc::Rc;
+
+use crate::algebra::Op;
 use crate::parser::ast;
+use crate::parser::expr::{BinaryExpression, Expression, Literal};
+use crate::semana::scope::Scope;
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
+use crate::statement::select::SelectStatement;
+use crate::types::numeric::MAX_PRECISION_NUMERIC;
+use crate::types::Type;
 
 /// Semantic analyzer that validates AST nodes and produces executable statements.
 ///
@@ -40,6 +49,7 @@ impl SemanticAnalysis<'_> {
         Ok(match stmt {
             ast::Statement::CreateTable(stmt) => Box::from(self.analyze_create_stmt(stmt)?),
             ast::Statement::CopyTable(stmt) => Box::from(self.analyze_copy_stmt(stmt)?),
+            ast::Statement::Select(query) => todo!(),
         })
     }
 
@@ -114,6 +124,96 @@ impl SemanticAnalysis<'_> {
 
         Ok(CreateStatement { table })
     }
+
+    /// Analyzes a SELECT statement AST node.
+    fn analyze_select_stmt(&self, stmt: &ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
+        let mut scope = Scope::default();
+        let op = self.analyze_select(stmt, &mut scope)?;
+
+        // todo: put print operator on top of the operator tree (using the remaining IUs of the scope)
+
+        todo!()
+    }
+
+    /// Builds relational algebra tree from SELECT statement components.
+    fn analyze_select(&self, stmt: &ast::Query, scope: &mut Scope) -> Result<Rc<Op>, Box<dyn Error>> {
+        // todo: analyze the from clause first, then the where clause, and finally the target clause
+
+        todo!()
+    }
+
+    /// Analyzes FROM clause and builds table scan operators.
+    fn analyze_from(&self, from: &[ast::TableRef], scope: &mut Scope) -> Result<Rc<Op>, Box<dyn Error>> {
+        // todo: for each table reference in the from clause, analyze the table reference and
+        //       build a algebra tree out of the operators returned from analyze_table_reference()
+        //       with cross products (i.e., joins without join condition)
+
+        todo!()
+    }
+
+    /// Analyzes WHERE clause and adds selection operators.
+    fn analyze_where(&self, r#where: &[BinaryExpression], scope: &mut Scope, op: Rc<Op>) -> Result<Rc<Op>, Box<dyn Error>> {
+        // todo: put the (binary) expressions of the where clause as select operators on top of the passed operator
+
+        todo!()
+    }
+
+    /// Analyzes SELECT target list and updates scope.
+    fn analyze_target(&self, target: &[ast::ColId], scope: &mut Scope, op: Rc<Op>) -> Result<Rc<Op>, Box<dyn Error>> {
+        // todo: change the IU scope such that the only remaining IUs are the ones referenced in the target list
+        //       (you do not have to change the passed operator ... why are we passing the operator to this function
+        //       then? because this is the place where map operators would be put on top of the tree, e.g., if the
+        //       target was an expression like a + 2)
+
+        todo!();
+
+        Ok(op)
+    }
+
+    /// Performs type checking and column resolution on expressions.
+    fn analyze_expression(&self, expr: &Expression, scope: &mut Scope) -> Result<Expression, Box<dyn Error>> {
+        // todo: check types and replace all ColumnRef (if column can be found in scope) with IURef, and all Literal
+        //       with Const (see analyze_literal)
+
+        todo!()
+    }
+
+    /// Analyzes a literal and returns a constant expression.
+    fn analyze_literal(&self, literal: &Literal) -> Result<Expression, Box<dyn Error>> {
+        // type of a literal:
+        //  - Integer: INTEGER
+        //  - Numeric: NUMERIC with as many digits as the literal, e.g., NUMERIC(4, 2) for 12.34
+        //  - Text: TEXT
+        let literal_type = |literal: &Literal| -> Result<Type, Box<dyn Error>> {
+            match literal {
+                Literal::Integer(s) => {
+                    s.parse::<i32>().map_err(|_| format!("integer literal {s} is out of range"))?;
+                    Ok(Type::new_integer())
+                }
+                Literal::Numeric(s) => {
+                    let (before, after) = s.split_once('.').ok_or_else(|| format!("numeric literal {s} has no decimal point"))?;
+                    let digits = |s: &str| s.chars().filter(char::is_ascii_digit).count() as u32;
+                    let (precision, scale) = (digits(before) + digits(after), digits(after));
+                    if precision > MAX_PRECISION_NUMERIC {
+                        return Err(format!("numeric literal {s} exceeds the maximum precision {MAX_PRECISION_NUMERIC}").into());
+                    }
+                    // at least one digit, e.g., for .0
+                    Ok(Type::new_numeric(precision.max(1), scale as u16))
+                }
+                Literal::Text(_) => Ok(Type::new_text()),
+            }
+        };
+
+        // todo: determine the type of the literal with literal_type, parse it into a Value with Value::input(), and
+        //       return an Expression::Const, so that invalid literals are reported during the semantic analysis
+
+        todo!()
+    }
+
+    /// Analyzes table references and creates scan operators.
+    fn analyze_table_reference(&self, r#ref: &ast::TableRef, db: &Database, scope: &mut Scope) -> Result<Rc<Op>, Box<dyn Error>> {
+        todo!()
+    }
 }
 
 #[cfg(test)]
@@ -180,5 +280,41 @@ mod tests {
         let col = db.get_table("foo").unwrap().get("a").unwrap();
         assert_eq!(Integer::new(1), *col.get(0));
         assert_eq!(Integer::new(2), *col.get(1));
+    }
+
+    /// Analyzes the select statement of the input and returns the structure of its operator tree.
+    fn tree(db: &Database, input: &str) -> Result<String, Box<dyn Error>> {
+        let ast = Parser::default().parse(input).unwrap();
+        let ast::Statement::Select(query) = &ast.statements[0] else { panic!("expected a select statement") };
+        let stmt = SemanticAnalysis::new(db).analyze_select_stmt(query)?;
+        Ok(crate::algebra::shape(&stmt.op))
+    }
+
+    #[test]
+    fn semana_select() {
+        let mut db = Database::default();
+        run(&mut db, "create table foo (a integer not null, b integer not null); create table bar (c integer not null);");
+
+        // tables and attributes must exist
+        tree(&db, "select * from baz;").unwrap_err();
+        tree(&db, "select c from foo;").unwrap_err();
+        tree(&db, "select * from foo where c = 1234 and d = 2345;").unwrap_err();
+        // table aliases must be unique and attributes unambiguous
+        tree(&db, "select * from foo, foo;").unwrap_err();
+        tree(&db, "select a from foo f1, foo f2;").unwrap_err();
+        // literals must be valid and comparable to the attribute
+        tree(&db, "select * from foo where a = 2147483648;").unwrap_err();
+        tree(&db, "select * from foo where a = 'foo';").unwrap_err();
+
+        assert_eq!(tree(&db, "select * from foo;").unwrap(), "Print(TableScan)");
+        assert_eq!(tree(&db, "select a from foo;").unwrap(), "Print(TableScan)");
+        assert_eq!(tree(&db, "select f.a from foo f;").unwrap(), "Print(TableScan)");
+        assert_eq!(tree(&db, "select * from foo where a = 1234;").unwrap(), "Print(Select(TableScan))");
+        assert_eq!(tree(&db, "select * from foo where a = 1234 and b = 2345;").unwrap(), "Print(Select(Select(TableScan)))");
+        assert_eq!(tree(&db, "select f1.a, f2.a from foo f1, foo f2;").unwrap(), "Print(Join(TableScan, TableScan))");
+        // join trees are left-deep in the order of the from clause
+        assert_eq!(tree(&db, "select * from foo, bar;").unwrap(), "Print(Join(TableScan, TableScan))");
+        assert_eq!(tree(&db, "select * from foo f1, bar, foo f2;").unwrap(), "Print(Join(Join(TableScan, TableScan), TableScan))");
+        assert_eq!(tree(&db, "select * from foo, bar where a = c;").unwrap(), "Print(Select(Join(TableScan, TableScan)))");
     }
 }

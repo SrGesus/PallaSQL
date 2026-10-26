@@ -10,6 +10,7 @@
 //! 3. The AST is then passed to semantic analysis for validation and statement creation
 
 pub mod ast;
+pub mod expr;
 
 use ast::AST;
 use std::error::Error;
@@ -64,7 +65,8 @@ impl Parser {
 mod tests {
     use super::*;
     use crate::types::{Tag, Type};
-    use ast::{self, Column, CopyTable, CreateTable, Statement, Table};
+    use ast::{self, Column, CopyTable, CreateTable, Statement, Table, ColId, Query, TableRef};
+    use expr::{BinaryExpression, BinaryOperator, Expression, Literal};
 
     /// Parses the input and returns the parsed statements.
     fn parse(input: &str) -> Vec<Statement> {
@@ -109,6 +111,26 @@ mod tests {
             file: file.to_string(),
             delimiter: delimiter.to_string(),
         })
+    }
+
+    /// Builds a column identifier.
+    fn col_id(table: &str, column: &str) -> ColId {
+        ColId { table: table.to_string(), column: column.to_string() }
+    }
+
+    /// Builds a table reference.
+    fn table_ref(table: &str, alias: &str) -> TableRef {
+        TableRef { table: table.to_string(), alias: alias.to_string() }
+    }
+
+    /// Builds the comparison of a column with a literal.
+    fn eq((table, column): (&str, &str), literal: Literal) -> BinaryExpression {
+        BinaryExpression { l: Expression::ColumnRef(col_id(table, column)), r: Expression::Literal(literal), op: BinaryOperator::Eq }
+    }
+
+    /// Builds the expected AST of a select statement.
+    fn select(targets: &[(&str, &str)], from: Vec<TableRef>, r#where: &[BinaryExpression]) -> Statement {
+        Statement::Select(Query { targets: targets.iter().map(|&(t, c)| col_id(t, c)).collect(), from, r#where: r#where.to_vec() })
     }
 
     #[test]
@@ -304,5 +326,37 @@ mod tests {
             parse("copy foo from 'bar/foo' delimiter ',';"),
             [copy("foo", "bar/foo", ",")]
         );
+    }
+
+    #[test]
+    fn parse_select_stmt() {
+        let students = || vec![table_ref("students", "")];
+        let s = || vec![table_ref("students", "s")];
+
+        assert_eq!(parse("select * from students;"), [select(&[], students(), &[])]);
+        assert_eq!(parse("select matrnr from students;"), [select(&[("", "matrnr")], students(), &[])]);
+        assert_eq!(parse("select matrnr, name from students;"), [select(&[("", "matrnr"), ("", "name")], students(), &[])]);
+        assert_eq!(parse("select * from students s;"), [select(&[], s(), &[])]);
+        assert_eq!(parse("select s.matrnr from students s;"), [select(&[("s", "matrnr")], s(), &[])]);
+        assert_eq!(parse("select s.matrnr, s.name from students s;"), [select(&[("s", "matrnr"), ("s", "name")], s(), &[])]);
+        assert_eq!(parse("select * from students, attend, lectures;"),
+                   [select(&[], vec![table_ref("students", ""), table_ref("attend", ""), table_ref("lectures", "")], &[])]);
+        assert_eq!(parse("select * from students s, attend a, lectures l;"),
+                   [select(&[], vec![table_ref("students", "s"), table_ref("attend", "a"), table_ref("lectures", "l")], &[])]);
+
+        // text literals are stored without the quotes
+        let name = || eq(("", "name"), Literal::Text("foo".to_string()));
+        assert_eq!(parse("select * from students where name = 'foo';"), [select(&[], students(), &[name()])]);
+        let name = || eq(("s", "name"), Literal::Text("foo".to_string()));
+        let matrnr = || eq(("s", "matrnr"), Literal::Integer("1234".to_string()));
+        assert_eq!(parse("select * from students s where s.name = 'foo';"), [select(&[], s(), &[name()])]);
+        assert_eq!(parse("select * from students s where s.matrnr = 1234;"), [select(&[], s(), &[matrnr()])]);
+        assert_eq!(parse("select * from students s where s.name = 'foo' and s.matrnr = 1234;"), [select(&[], s(), &[name(), matrnr()])]);
+        assert_eq!(parse("select * from students s where s.grade = 1.3;"), [select(&[], s(), &[eq(("s", "grade"), Literal::Numeric("1.3".to_string()))])]);
+
+        // attributes can be compared with attributes
+        let join = BinaryExpression { l: Expression::ColumnRef(col_id("s", "matrnr")), r: Expression::ColumnRef(col_id("a", "matrnr")), op: BinaryOperator::Eq };
+        assert_eq!(parse("select * from students s, attend a where s.matrnr = a.matrnr;"),
+                   [select(&[], vec![table_ref("students", "s"), table_ref("attend", "a")], &[join])]);
     }
 }

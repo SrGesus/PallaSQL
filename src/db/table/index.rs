@@ -1,5 +1,4 @@
-use std::collections::HashMap;
-
+use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
 use crate::{
@@ -9,7 +8,7 @@ use crate::{
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq, PartialOrd, Ord)]
 pub struct HashKey {
-    v: SmallVec<[u8; 32]>,
+    v: SmallVec<[u8; 16]>,
 }
 
 impl HashKey {
@@ -43,7 +42,7 @@ impl HashKey {
 #[derive(Debug, Clone)]
 pub struct HashMapIndex {
     keys: Vec<String>,
-    rowids: HashMap<HashKey, usize>,
+    rowids: FxHashMap<HashKey, usize>,
 }
 
 pub trait Index {
@@ -147,7 +146,7 @@ impl HashMapIndex {
         keys.sort();
         Self {
             keys,
-            rowids: HashMap::new(),
+            rowids: FxHashMap::default(),
         }
     }
 }

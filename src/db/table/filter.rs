@@ -45,28 +45,28 @@ impl<TT: ToType> Filter<TT> {
         )
     }
 
-    pub fn scan<const LEN: usize, T: TypeTrait>(self, col: &ColumnGen<LEN, T>) -> Vec<usize> {
+    pub fn scan<'a, const LEN: usize, T: TypeTrait>(self, col: &'a ColumnGen<LEN, T>) -> Box<dyn Iterator<Item = usize> + 'a> where TT: 'a {
         match self {
             Filter::Lt(_) => todo!(),
             Filter::LE(_) => todo!(),
-            Filter::Eq(t) => col.scan(Self::eq(t, col.r#type)),
-            Filter::Gt(t) => col.scan(Self::gt(t, col.r#type)),
+            Filter::Eq(t) => Box::new(col.scan(Self::eq(t, col.r#type))),
+            Filter::Gt(t) => Box::new(col.scan(Self::gt(t, col.r#type))),
             Filter::GE(_) => todo!(),
             Filter::IR(_, _) => todo!(),
             Filter::NR(_, _) => todo!(),
         }
     }
 
-    pub fn seek<const LEN: usize, T: TypeTrait>(
+    pub fn seek<'a, const LEN: usize, T: TypeTrait>(
         self,
-        row_ids: impl Iterator<Item = usize>,
-        col: &ColumnGen<LEN, T>,
-    ) -> Vec<usize> {
+        row_ids: impl Iterator<Item = usize> + 'a,
+        col: &'a ColumnGen<LEN, T>,
+    ) -> Box<dyn Iterator<Item = usize> + 'a> where TT: 'a  {
         match self {
             Filter::Lt(_) => todo!(),
             Filter::LE(_) => todo!(),
-            Filter::Eq(t) => col.seek(row_ids, Self::eq(t, col.r#type)),
-            Filter::Gt(t) => col.seek(row_ids, Self::gt(t, col.r#type)),
+            Filter::Eq(t) => Box::new(col.seek(row_ids, Self::eq(t, col.r#type))),
+            Filter::Gt(t) => Box::new(col.seek(row_ids, Self::gt(t, col.r#type))),
             Filter::GE(_) => todo!(),
             Filter::IR(_, _) => todo!(),
             Filter::NR(_, _) => todo!(),

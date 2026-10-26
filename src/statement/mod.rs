@@ -13,6 +13,7 @@
 
 pub mod copy;
 pub mod create;
+pub mod select;
 
 use std::error::Error;
 use std::io::Write;

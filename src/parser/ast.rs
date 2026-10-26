@@ -29,6 +29,8 @@ pub enum Statement {
     CreateTable(CreateTable),
     /// COPY TABLE
     CopyTable(CopyTable),
+    /// SELECT
+    Select(Query),
 }
 
 /// AST node for CREATE TABLE statements.
@@ -137,3 +139,35 @@ pub struct CopyTable {
     /// Delimiter used in the file (default is '|' for TPC-C files)
     pub delimiter: String,
 }
+
+/// AST node for SELECT queries.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Query {
+    /// Target columns or expressions (SELECT clause), empty for `*`
+    pub targets: Vec<ColId>,
+    /// Tables to select from (FROM clause)
+    pub from: Vec<TableRef>,
+    /// WHERE clause conditions
+    pub r#where: Vec<BinaryExpression>,
+}
+
+/// AST node for column identifiers (e.g., table.column or column).
+#[derive(Debug, Clone, PartialEq)]
+pub struct ColId {
+    /// Table name (empty if not qualified)
+    pub table: String,
+    /// Column name
+    pub column: String,
+}
+
+/// AST node for table references (e.g., table or table alias).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRef {
+    /// Table name
+    pub table: String,
+    /// Table alias (empty if no alias)
+    pub alias: String,
+}
+
+/// AST node for binary expressions.
+use crate::parser::expr::BinaryExpression;

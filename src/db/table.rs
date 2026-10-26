@@ -107,18 +107,18 @@ impl Table {
     pub fn rowid_where<'a, 'b: 'a, TT: AsType<'b>>(
         &'a self,
         filters: impl ExactSizeIterator<Item = (&'b str, Filter<TT>)>,
-    ) -> Vec<usize> {
+    ) -> Box<dyn Iterator<Item = usize> + 'a> {
         assert_ne!(0, filters.len());
 
         let filters: Vec<_> = filters.map(|(id, f)| (self.get(id).unwrap(), f)).collect();
         let (key, mut rest) = self.pk.supports(filters.into_iter());
 
         let mut first = if !key.is_empty() {
-            if let Some(m) = self.pk.get(key.into_iter()) {
+            Box::new(if let Some(m) = self.pk.get(key.into_iter()) {
                 vec![*m]
             } else {
                 vec![]
-            }
+            }.into_iter())
         } else {
             let (c, f) = rest.pop().unwrap();
             c.scan(f)

@@ -134,6 +134,7 @@ ColumnType -> Result<(Type, bool), Box<dyn Error>>:
         Ok((Type::Timestamp, true))
       }
     | ColumnType 'NOT' 'NULL' { Ok(($1?.0, false)) }
+    | ColumnType 'NULL' { Ok(($1?.0, true)) }
     ;
 
 %%

@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 
 use imlab::db::column::Column;
 use imlab::db::filter::Filter;
-use imlab::parser::ast;
+use imlab::util::ToMemSplit as _;
 use rand::RngExt;
 
 use imlab::db::{Database, Table};
@@ -94,7 +94,7 @@ impl TPCC {
 
         let contents = TPCC::read_file(path, res)?;
 
-        table.push_rows(contents.lines().map(|line| line.split('|')));
+        table.push_rows(contents.lines().map(|line| line.mem_split('|')));
 
         // let elapsed = now.elapsed();
         // println!("{} | {:.2?}", table.id, elapsed);
@@ -204,15 +204,15 @@ impl TPCC {
     ) -> Result<(), Box<dyn Error>> {
         // select w_tax from warehouse w where w.w_id=w_id;
         let warehouse = db.get_table("warehouse").unwrap();
-        let w = *warehouse
+        let w = warehouse
             .rowid_where([("w_id", Filter::Eq(&w_id))].into_iter())
-            .get(0)
+            .next()
             .unwrap();
         let w_tax: Numeric = *warehouse.get("w_tax").unwrap().get(w);
 
         // select c_discount from customer c where c_w_id=w_id and c_d_id=d_id and c.c_id=c_id;
         let customer = db.get_table("customer").unwrap();
-        let c = *customer
+        let c = customer
             .rowid_where(
                 [
                     ("c_w_id", Filter::Eq(&w_id)),
@@ -221,15 +221,15 @@ impl TPCC {
                 ]
                 .into_iter(),
             )
-            .get(0)
+            .next()
             .unwrap();
         let c_discount: Numeric = *customer.get("c_discount").unwrap().get(c);
 
         // select d_next_o_id as o_id,d_tax from district d where d_w_id=w_id and d.d_id=d_id;
         let district = db.get_table_mut("district").unwrap();
-        let d = *district
+        let d = district
             .rowid_where([("d_w_id", Filter::Eq(&w_id)), ("d_id", Filter::Eq(&d_id))].into_iter())
-            .get(0)
+            .next()
             .unwrap();
         let o_id: Integer = *district.get("d_next_o_id").unwrap().get(d);
         let d_tax: Numeric = *district.get("d_tax").unwrap().get(d);
@@ -289,9 +289,9 @@ impl TPCC {
         for i in 0..Into::<i32>::into(items) as usize {
             // select i_price from item where i_id=itemid[index];
             let table_item = db.get_table("item").unwrap();
-            let item = *table_item
+            let item = table_item
                 .rowid_where([("i_id", Filter::Eq(&itemid[i]))].into_iter())
-                .get(0)
+                .next()
                 .unwrap();
             // um weird numeric
             let i_price: Numeric = *table_item.get("i_price").unwrap().get(item);
@@ -299,7 +299,7 @@ impl TPCC {
             // select s_quantity,s_remote_cnt,s_order_cnt,case d_id when 1 then s_dist_01 when 2 then s_dist_02 when 3 then s_dist_03 when 4 then s_dist_04 when 5 then s_dist_05 when 6 then s_dist_06 when 7 then s_dist_07 when 8 then s_dist_08 when 9 then s_dist_09 when 10 then s_dist_10 end as s_dist
             // from stock where s_w_id=supware[index] and s_i_id=itemid[index];
             let table_stock = db.get_table_mut("stock").unwrap();
-            let stock = *table_stock
+            let stock = table_stock
                 .rowid_where(
                     [
                         ("s_w_id", Filter::Eq(&supware[i])),
@@ -307,7 +307,7 @@ impl TPCC {
                     ]
                     .into_iter(),
                 )
-                .get(0)
+                .next()
                 .unwrap();
             let mut s_quantity: Numeric = *table_stock.get("s_quantity").unwrap().get(stock);
             let s_remote_cnt: Numeric = *table_stock.get("s_remote_cnt").unwrap().get(stock);
@@ -478,12 +478,12 @@ mod tests {
                 ("no_w_id", Filter::Eq(&Integer::new(4))),
             ]
             .into_iter(),
-        );
+        ).collect::<Vec<_>>();
         assert_eq!(vec![0], row_ids);
 
         // assert that o_ol_cnt = 14 for [o_id = 2101, o_d_id = 1, o_w_id = 4] in order
         let table_order = db.get_table("order").unwrap();
-        let row_id = *table_order
+        let row_id = table_order
             .rowid_where(
                 [
                     ("o_id", Filter::Eq(&Integer::new(2101))),
@@ -492,7 +492,7 @@ mod tests {
                 ]
                 .into_iter(),
             )
-            .get(0)
+            .next()
             .unwrap();
         let cnt: Numeric = *table_order.get("o_ol_cnt").unwrap().get(row_id);
         // Numeric is scale 0 so can be directly parsed
@@ -506,7 +506,7 @@ mod tests {
                 ("no_w_id", Filter::Eq(&Integer::new(4))),
             ]
             .into_iter(),
-        );
+        ).collect::<Vec<_>>();
         assert_eq!(Vec::<usize>::new(), row_ids);
     }
 
@@ -578,9 +578,9 @@ mod tests {
         // look up the inserted tuples and assert that ol_quantity is correct
         for row in vals.iter() {
             let ol_number = Integer::new(row[3].parse().unwrap());
-            let row_id = *table_ol
+            let row_id = table_ol
                 .rowid_where([("ol_number", Filter::Eq(&ol_number))].into_iter())
-                .get(0)
+                .next()
                 .unwrap();
             let ol_quantity = *table_ol.get("ol_quantity").unwrap().get::<Numeric>(row_id);
             // Numeric is scale 0 so can be directly parsed
@@ -646,7 +646,7 @@ mod tests {
 
         // assert that d_next_o_id = 3002 for [d_id = 1, d_w_id = 4] in district
         let table_district = db.get_table("district").unwrap();
-        let d = *table_district
+        let d = table_district
             .rowid_where(
                 [
                     ("d_id", Filter::Eq(&Integer::new(1))),
@@ -654,7 +654,7 @@ mod tests {
                 ]
                 .into_iter(),
             )
-            .get(0)
+            .next()
             .unwrap();
         assert_eq!(
             Integer::new(3002),
@@ -673,13 +673,13 @@ mod tests {
                     ]
                     .into_iter()
                 )
-                .get(0)
+                .next()
                 .is_some()
         );
 
         // assert that o_ol_cnt = 4 and o_all_local = 0 for [o_id = 3001, o_d_id = 1, o_w_id = 4] in order
         let table_order = db.get_table("order").unwrap();
-        let o = *table_order
+        let o = table_order
             .rowid_where(
                 [
                     ("o_id", Filter::Eq(&Integer::new(3001))),
@@ -688,7 +688,7 @@ mod tests {
                 ]
                 .into_iter(),
             )
-            .get(0)
+            .next()
             .unwrap();
         assert_eq!(
             Numeric::new(4),
@@ -715,7 +715,7 @@ mod tests {
             ]
             .into_iter(),
         ) {
-            let ol = *table_ol
+            let ol = table_ol
                 .rowid_where(
                     [
                         ("ol_o_id", Filter::Eq(&Integer::new(3001))),
@@ -725,7 +725,7 @@ mod tests {
                     ]
                     .into_iter(),
                 )
-                .get(0)
+                .next()
                 .unwrap();
             assert_eq!(
                 Numeric::new(ol_quantity),
@@ -750,7 +750,7 @@ mod tests {
         for (s_w_id, s_i_id, s_quantity) in
             [(2, 2000, 58), (3, 4000, 22), (4, 6000, 56), (1, 8000, 5)]
         {
-            let stock = *table_stock
+            let stock = table_stock
                 .rowid_where(
                     [
                         ("s_w_id", Filter::Eq(&Integer::new(s_w_id))),
@@ -758,7 +758,7 @@ mod tests {
                     ]
                     .into_iter(),
                 )
-                .get(0)
+                .next()
                 .unwrap();
             assert_eq!(
                 Numeric::new(s_quantity),

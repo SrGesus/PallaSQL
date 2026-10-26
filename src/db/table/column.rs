@@ -153,7 +153,7 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
     pub fn scan(
         &self,
         (predicate, in_range): (impl Fn(&T) -> bool, impl Fn(&T, &T) -> bool),
-    ) -> Vec<usize> {
+    ) -> impl Iterator<Item = usize> {
         self.segs
             .iter()
             .enumerate()
@@ -177,25 +177,23 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
                     None
                 }
             })
-            .collect()
     }
 
     // Move to view
-    pub fn seek(
+    pub fn seek<'a>(
         &self,
-        row_ids: impl Iterator<Item = usize>,
-        (predicate, _): (impl Fn(&T) -> bool, impl Fn(&T, &T) -> bool),
-    ) -> Vec<usize> {
+        row_ids: impl Iterator<Item = usize> + 'a,
+        (predicate, _): (impl Fn(&T) -> bool + 'a, impl Fn(&T, &T) -> bool),
+    ) -> impl Iterator<Item = usize> {
         row_ids
             .into_iter()
-            .filter(|row_id| {
+            .filter(move |row_id| {
                 predicate(unsafe {
                     self.segs
                         .get_unchecked(row_id / LEN)
                         .get_unchecked(row_id % LEN)
                 })
             })
-            .collect()
     }
 
     fn seg_rem(&self) -> usize {
@@ -435,7 +433,7 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn scan(&self, filter: Filter<impl ToType>) -> Vec<usize> {
+    pub fn scan<'a>(&'a self, filter: Filter<impl ToType + 'a>) -> Box<dyn Iterator<Item = usize> + 'a>  {
         match self {
             Column::Bool(c) => filter.scan(c),
             Column::Integer(c) => filter.scan(c),
@@ -446,10 +444,10 @@ impl<const LEN: usize> Column<LEN> {
     }
 
     pub fn seek<'a>(
-        &self,
-        row_ids: impl Iterator<Item = usize>,
-        filter: Filter<impl ToType>,
-    ) -> Vec<usize> {
+        &'a self,
+        row_ids: impl Iterator<Item = usize> + 'a,
+        filter: Filter<impl ToType + 'a>,
+    ) -> Box<dyn Iterator<Item = usize> + 'a> {
         match self {
             Column::Bool(c) => filter.seek(row_ids, c),
             Column::Integer(c) => filter.seek(row_ids, c),

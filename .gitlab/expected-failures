@@ -5,3 +5,5 @@
 imlab parser::tests::parse_create_stmt
 imlab parser::tests::parse_copy_stmt
 imlab semana::tests::semana_analyze
+imlab parser::tests::parse_select_stmt
+imlab semana::tests::semana_select

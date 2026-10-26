@@ -27,6 +27,7 @@ pub mod integer;
 pub mod numeric;
 pub mod text;
 pub mod timestamp;
+pub mod value;
 
 pub mod prelude {
     pub use super::bool::Bool;
@@ -34,6 +35,7 @@ pub mod prelude {
     pub use super::numeric::Numeric;
     pub use super::text::Text;
     pub use super::timestamp::Timestamp;
+    pub use super::value::Value;
 }
 
 /// Type tags used to identify different database types in the encoded type system.

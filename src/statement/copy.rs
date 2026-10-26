@@ -11,6 +11,7 @@ use std::os::unix::fs::MetadataExt;
 use crate::db::Database;
 use crate::parser::ast;
 use crate::statement::Statement;
+use crate::util::ToMemSplit as _;
 
 /// Executable COPY statement for loading data from files.
 #[derive(Debug)]
@@ -28,6 +29,8 @@ pub struct CopyStatement {
 impl Statement for CopyStatement {
     /// Prepares the COPY statement for execution.
     fn prepare(&mut self, _db: &mut Database) -> Result<(), Box<dyn Error>> {
+        // TODO: alternative for very large files that don't fit in memory
+
         // Copy file to memory
         let mut file = std::fs::File::open(&self.file)?;
 
@@ -40,7 +43,7 @@ impl Statement for CopyStatement {
     /// Executes the COPY statement.
     fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
         let table = db.get_table_mut(&self.table).unwrap();
-        let num = table.push_rows(self.file_contents.lines().map(|line| line.split('|')));
+        let num = table.push_rows(self.file_contents.lines().map(|line| line.mem_split('|')));
 
         out.write_all(
             format!(
