@@ -11,7 +11,7 @@ pub mod select;
 
 use enum_dispatch::enum_dispatch;
 
-use std::{cell::RefCell, collections::HashSet, rc::Weak};
+use std::{cell::RefCell, rc::Weak};
 
 pub mod prelude {
     pub use crate::algebra::iu::IURef;
@@ -52,7 +52,7 @@ impl Op {
 #[enum_dispatch(Op)]
 pub trait Operator: std::fmt::Debug {
     /// Returns all IUs of this operator and its child operators.
-    fn ius(&self) -> HashSet<IURef>;
+    fn ius(&self) -> &Vec<IURef>;
 }
 
 /// Returns the structure of an operator tree, e.g., `Print(Join(Select(TableScan), TableScan))`, for tests.

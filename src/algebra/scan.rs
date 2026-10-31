@@ -2,10 +2,11 @@
 
 use std::cell::RefCell;
 use std::collections::HashSet;
-use std::rc::Weak;
+use std::rc::{Rc, Weak};
 
-use crate::algebra::iu::IURef;
+use crate::algebra::iu::{IU, IURef};
 use crate::algebra::{Op, Operator};
+use crate::db::Table;
 
 /// Table scan operator that reads data from base tables.
 ///
@@ -17,19 +18,32 @@ pub struct TableScan {
     /// Reference to parent operator
     pub parent: RefCell<Weak<Op>>,
     // TODO: More fields, e.g., for IURefs of columns to produce
+    pub table: String,
+    pub iurefs: Vec<IURef>,
 }
 
 impl TableScan {
     /// Creates a new TableScan operator.
-    pub fn new() -> Self {
+    pub fn new(table: &Table) -> Self {
         Self {
             parent: RefCell::new(Weak::new()),
+            table: table.id.to_string(),
+            iurefs: table
+                .cols
+                .iter()
+                .map(|c| {
+                    IURef(Rc::new(IU {
+                        name: format!("{}.{}", table.id, c.id()),
+                        r#type: c.r#type(),
+                    }))
+                })
+                .collect(),
         }
     }
 }
 
 impl Operator for TableScan {
-    fn ius(&self) -> HashSet<IURef> {
-        todo!()
+    fn ius(&self) -> &Vec<IURef> {
+        &self.iurefs
     }
 }

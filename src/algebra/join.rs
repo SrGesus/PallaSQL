@@ -31,7 +31,7 @@ impl Join {
 }
 
 impl Operator for Join {
-    fn ius(&self) -> HashSet<IURef> {
+    fn ius(&self) -> &Vec<IURef> {
         todo!()
     }
 }

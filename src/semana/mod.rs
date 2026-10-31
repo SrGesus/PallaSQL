@@ -11,6 +11,7 @@
 
 pub mod scope;
 
+use crate::algebra::print::Print;
 use crate::db::column::Column;
 use crate::db::{self, Database};
 use crate::statement::describe::DescribeStatement;
@@ -153,6 +154,7 @@ impl SemanticAnalysis<'_> {
 
         // todo: put print operator on top of the operator tree (using the remaining IUs of the scope)
 
+        Print::new(op);
         todo!()
     }
 
@@ -170,15 +172,31 @@ impl SemanticAnalysis<'_> {
     }
 
     /// Analyzes FROM clause and builds table scan operators.
+    ///
+    /// Validates:
+    /// - Table names exist
+    /// - There's no ambiguous
     fn analyze_from(
         &self,
-        from: &[ast::QueryFrom],
+        from: &[(ast::QueryFrom, String)],
         scope: &mut Scope,
     ) -> Result<Rc<Op>, Box<dyn Error>> {
         // todo: for each table reference in the from clause, analyze the table reference and
         //       build a algebra tree out of the operators returned from analyze_table_reference()
         //       with cross products (i.e., joins without join condition)
-
+        for (from, alias) in from {
+            match from {
+                ast::QueryFrom::Table(table) => {
+                    let Some(table) = self.db.get_table(table) else {
+                        return Err(format!("Table {} does not exist.", table))?;
+                    };
+                }
+                ast::QueryFrom::Subquery(query) => {
+                    //use analyze select on this query probably
+                    todo!()
+                }
+            }
+        }
         todo!()
     }
 

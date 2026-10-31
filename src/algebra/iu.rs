@@ -16,6 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::rc::Rc;
 
+use crate::db::column::Column;
 use crate::types::Type;
 
 /// Information Unit representing column metadata in the algebra tree.
@@ -40,6 +41,15 @@ pub struct IU {
     pub name: String,
     /// Data type of the column
     pub r#type: Type,
+}
+
+impl<const L: usize> From<&Column<L>> for IU {
+    fn from(value: &Column<L>) -> Self {
+        Self {
+            name: value.id().to_string(),
+            r#type: value.r#type(),
+        }
+    }
 }
 
 /// Reference-counted pointer to an IU.

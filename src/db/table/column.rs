@@ -21,16 +21,6 @@ pub struct Segment<const LEN: usize, T: TypeTrait> {
 }
 
 impl<const LEN: usize, T: TypeTrait> Segment<LEN, T> {
-    /// Create new segment
-    pub fn new() -> Self {
-        Self {
-            // SAFETY: to avoid leaks items must be dropped manually, done in Table
-            items: [const { MaybeUninit::uninit() }; LEN],
-            min: 0,
-            max: 0,
-        }
-    }
-
     /// # Safety
     /// Calling this method if this segment is empty is undefined behaviour.
     pub unsafe fn min(&self) -> &T {
@@ -99,6 +89,18 @@ impl<const LEN: usize, T: TypeTrait> Segment<LEN, T> {
         for (i, value) in values.enumerate() {
             // SAFETY: slice_idx + i must be inside bounds and uninit
             unsafe { self.write(slice_idx + i, value) };
+        }
+    }
+}
+
+impl<const LEN: usize, T: TypeTrait> Default for Segment<LEN, T> {
+    /// Create new segment
+    fn default() -> Self {
+        Self {
+            // SAFETY: to avoid leaks items must be dropped manually, done in Table
+            items: [const { MaybeUninit::uninit() }; LEN],
+            min: 0,
+            max: 0,
         }
     }
 }
@@ -200,7 +202,7 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
 
     fn reserve(&mut self, needed: usize) {
         for _ in self.segs.len()..needed {
-            self.segs.push(Segment::new());
+            self.segs.push(Segment::default());
         }
     }
 

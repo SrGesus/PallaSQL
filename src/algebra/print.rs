@@ -31,7 +31,7 @@ impl Print {
 }
 
 impl Operator for Print {
-    fn ius(&self) -> HashSet<IURef> {
+    fn ius(&self) -> &Vec<IURef> {
         todo!()
     }
 }

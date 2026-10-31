@@ -28,7 +28,7 @@ impl Select {
 }
 
 impl Operator for Select {
-    fn ius(&self) -> HashSet<IURef> {
+    fn ius(&self) -> &Vec<IURef> {
         todo!()
     }
 }
