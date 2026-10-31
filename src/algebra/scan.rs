@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Weak;
 
-use crate::algebra::{Op, Operator};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, Operator};
 
 /// Table scan operator that reads data from base tables.
 ///

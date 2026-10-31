@@ -29,6 +29,8 @@ pub enum Statement {
     CreateTable(CreateTable),
     /// COPY TABLE
     CopyTable(CopyTable),
+    /// DESCRIBE
+    Describe(Describe),
     /// SELECT
     Select(Query),
 }
@@ -140,34 +142,33 @@ pub struct CopyTable {
     pub delimiter: String,
 }
 
+/// AST node for DESCRIBE queries.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Describe {
+    /// List all tables
+    Tables,
+    /// List table columns
+    Table(String),
+    /// List query columns
+    Query(Query),
+}
+
 /// AST node for SELECT queries.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Query {
     /// Target columns or expressions (SELECT clause), empty for `*`
-    pub targets: Vec<ColId>,
+    pub targets: Vec<(Expression, String)>,
     /// Tables to select from (FROM clause)
-    pub from: Vec<TableRef>,
+    pub from: Vec<(QueryFrom, String)>,
     /// WHERE clause conditions
-    pub r#where: Vec<BinaryExpression>,
+    pub r#where: Option<Box<Expression>>,
 }
 
-/// AST node for column identifiers (e.g., table.column or column).
 #[derive(Debug, Clone, PartialEq)]
-pub struct ColId {
-    /// Table name (empty if not qualified)
-    pub table: String,
-    /// Column name
-    pub column: String,
-}
-
-/// AST node for table references (e.g., table or table alias).
-#[derive(Debug, Clone, PartialEq)]
-pub struct TableRef {
-    /// Table name
-    pub table: String,
-    /// Table alias (empty if no alias)
-    pub alias: String,
+pub enum QueryFrom {
+    Table(String),
+    Subquery(Query),
 }
 
 /// AST node for binary expressions.
-use crate::parser::expr::BinaryExpression;
+use crate::parser::expr::Expression;

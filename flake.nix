@@ -27,7 +27,8 @@
             (with pkgs.vscode-extensions; [
               rust-lang.rust-analyzer
               jnoortheen.nix-ide
-              wholroyd.jinja
+              daohong-emilio.yash
+
             ])
             ;
         };

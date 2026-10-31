@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::{Rc, Weak};
 
-use crate::algebra::{Op, Operator};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, Operator};
 
 /// Join operator that combines tuples from two child operators.
 #[derive(Debug)]

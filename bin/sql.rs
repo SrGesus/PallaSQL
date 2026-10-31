@@ -34,7 +34,6 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     }
 
     if stdin.is_terminal() {
-
         // Fancy read line if user is using normal stdin
         let history = Box::new(
             FileBackedHistory::with_file(50, ".imlab26_history".into())
@@ -90,7 +89,11 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
     let ast = match Parser::default().parse(&input) {
         Ok(ast) => ast,
         Err(err) => {
-            eprintln!("{}\n{}", "Parser Error:".red().bold(), err.to_string().red());
+            eprintln!(
+                "{}\n{}",
+                "Parser Error:".red().bold(),
+                err.to_string().red()
+            );
             return;
         }
     };
@@ -101,19 +104,31 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
         let mut stmt = match SemanticAnalysis::new(db).analyze(ast_stmt) {
             Ok(ast) => ast,
             Err(err) => {
-                eprintln!("{}\n{}", "Semantic Error:".red().bold(), err.to_string().red());
+                eprintln!(
+                    "{}\n{}",
+                    "Semantic Error:".red().bold(),
+                    err.to_string().red()
+                );
                 return;
             }
         };
 
         if let Err(err) = stmt.prepare(db) {
-            eprintln!("{}\n{}", "Prepare Error:".red().bold(), err.to_string().red());
+            eprintln!(
+                "{}\n{}",
+                "Prepare Error:".red().bold(),
+                err.to_string().red()
+            );
             return;
         }
 
         let now = Instant::now();
         if let Err(err) = stmt.execute(db, stdout) {
-            eprintln!("{}\n{}", "Execute Error:".red().bold(), err.to_string().red());
+            eprintln!(
+                "{}\n{}",
+                "Execute Error:".red().bold(),
+                err.to_string().red()
+            );
             return;
         }
         let elapsed = now.elapsed();
@@ -128,7 +143,6 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
         );
     }
 }
-
 
 use reedline::{
     FileBackedHistory, Prompt, PromptHistorySearchStatus, Reedline, Signal, ValidationResult,

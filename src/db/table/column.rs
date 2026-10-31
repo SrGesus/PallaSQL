@@ -185,15 +185,13 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
         row_ids: impl Iterator<Item = usize> + 'a,
         (predicate, _): (impl Fn(&T) -> bool + 'a, impl Fn(&T, &T) -> bool),
     ) -> impl Iterator<Item = usize> {
-        row_ids
-            .into_iter()
-            .filter(move |row_id| {
-                predicate(unsafe {
-                    self.segs
-                        .get_unchecked(row_id / LEN)
-                        .get_unchecked(row_id % LEN)
-                })
+        row_ids.into_iter().filter(move |row_id| {
+            predicate(unsafe {
+                self.segs
+                    .get_unchecked(row_id / LEN)
+                    .get_unchecked(row_id % LEN)
             })
+        })
     }
 
     fn seg_rem(&self) -> usize {
@@ -433,7 +431,10 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
 
-    pub fn scan<'a>(&'a self, filter: Filter<impl ToType + 'a>) -> Box<dyn Iterator<Item = usize> + 'a>  {
+    pub fn scan<'a>(
+        &'a self,
+        filter: Filter<impl ToType + 'a>,
+    ) -> Box<dyn Iterator<Item = usize> + 'a> {
         match self {
             Column::Bool(c) => filter.scan(c),
             Column::Integer(c) => filter.scan(c),

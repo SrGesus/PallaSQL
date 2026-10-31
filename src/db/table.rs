@@ -114,11 +114,14 @@ impl Table {
         let (key, mut rest) = self.pk.supports(filters.into_iter());
 
         let mut first = if !key.is_empty() {
-            Box::new(if let Some(m) = self.pk.get(key.into_iter()) {
-                vec![*m]
-            } else {
-                vec![]
-            }.into_iter())
+            Box::new(
+                if let Some(m) = self.pk.get(key.into_iter()) {
+                    vec![*m]
+                } else {
+                    vec![]
+                }
+                .into_iter(),
+            )
         } else {
             let (c, f) = rest.pop().unwrap();
             c.scan(f)

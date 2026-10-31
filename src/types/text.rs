@@ -144,6 +144,10 @@ impl TypeTrait for Text {
     fn as_bytes_content(&self) -> &[u8] {
         self.as_bytes()
     }
+
+    fn type_name() -> &'static str {
+        "Text"
+    }
 }
 
 impl Clone for Text {

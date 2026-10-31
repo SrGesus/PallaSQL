@@ -5,7 +5,7 @@
 //! table aliases, column aliases, and ensures unambiguous column references.
 
 use crate::algebra::iu::IURef;
-use crate::parser::ast::ColId;
+use crate::parser::expr::ColId;
 
 use std::collections::HashMap;
 use std::error::Error;

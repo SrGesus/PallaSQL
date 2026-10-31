@@ -41,7 +41,7 @@ impl HashKey {
 
 #[derive(Debug, Clone)]
 pub struct HashMapIndex {
-    keys: Vec<String>,
+    pub keys: Vec<String>,
     rowids: FxHashMap<HashKey, usize>,
 }
 
@@ -125,7 +125,9 @@ impl Index for HashMapIndex {
         // key: InsertKey<'a, 'b, LEN, TT>,
         val: usize,
     ) {
-        self.rowids.insert(HashKey::from_insert(key), val);
+        if let Some(_) = self.rowids.insert(HashKey::from_insert(key), val) {
+            // panic!("Primary Key violation");
+        }
     }
 
     fn reserve(&mut self, additional: usize) {

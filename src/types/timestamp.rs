@@ -40,6 +40,10 @@ impl TypeTrait for Timestamp {
     fn matches_tag(tag: Tag) -> bool {
         matches!(tag, Tag::Timestamp)
     }
+
+    fn type_name() -> &'static str {
+        "Timestamp"
+    }
 }
 
 #[cfg(test)]

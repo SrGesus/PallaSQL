@@ -1,6 +1,6 @@
 use std::error::Error;
 
-use crate::types::{TypeTrait as _, prelude::*};
+use crate::types::{AsType, ToType, TypeTrait, prelude::*};
 use crate::types::{Tag, Type};
 use crate::util::io::Output;
 
@@ -18,7 +18,7 @@ pub enum Value {
 
 impl Value {
     /// Parses a string into a value of the given type.
-    pub fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
+    fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         Ok(match r#type.r#type() {
             Tag::Bool => Value::Bool(Bool::input(s, r#type)?),
             Tag::Integer => Value::Integer(Integer::input(s, r#type)?),
@@ -29,13 +29,52 @@ impl Value {
     }
 
     /// Writes the value to the output writer.
-    pub fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
         match self {
             Value::Bool(v) => v.output(r#type, writer),
             Value::Integer(v) => v.output(r#type, writer),
             Value::Numeric(v) => v.output(r#type, writer),
             Value::Text(v) => v.output(r#type, writer),
             Value::Timestamp(v) => v.output(r#type, writer),
+        }
+    }
+}
+
+// Owned transmutation
+impl ToType for Value {
+    fn to_type<T: TypeTrait>(self, _type: Type) -> T {
+        match self {
+            Value::Bool(bool) => bool.transmute(),
+            Value::Integer(integer) => integer.transmute(),
+            Value::Numeric(numeric) => numeric.transmute(),
+            Value::Text(text) => text.transmute(),
+            Value::Timestamp(timestamp) => timestamp.transmute(),
+        }
+    }
+}
+
+// Casting & Cloning
+impl ToType for &Value {
+    fn to_type<T: TypeTrait>(self, r#type: Type) -> T {
+        match self {
+            Value::Bool(bool) => bool.to_type(r#type),
+            Value::Integer(integer) => integer.to_type(r#type),
+            Value::Numeric(numeric) => numeric.to_type(r#type),
+            Value::Text(text) => text.to_type(r#type),
+            Value::Timestamp(timestamp) => timestamp.to_type(r#type),
+        }
+    }
+}
+
+// Casting
+impl<'a> AsType<'a> for &'a Value {
+    fn as_type<T: TypeTrait>(&self) -> &'a T {
+        match self {
+            Value::Bool(bool) => bool.as_type(),
+            Value::Integer(integer) => integer.as_type(),
+            Value::Numeric(numeric) => numeric.as_type(),
+            Value::Text(text) => text.as_type(),
+            Value::Timestamp(timestamp) => timestamp.as_type(),
         }
     }
 }
@@ -58,7 +97,10 @@ mod tests {
             output_eq!(Value::input(s, t).unwrap(), t, s);
         }
 
-        assert_eq!(Value::input("42", Type::new_integer()).unwrap(), Value::Integer(Integer::new(42)));
+        assert_eq!(
+            Value::input("42", Type::new_integer()).unwrap(),
+            Value::Integer(Integer::new(42))
+        );
         Value::input("forty-two", Type::new_integer()).unwrap_err();
     }
 }

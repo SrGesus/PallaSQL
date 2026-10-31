@@ -11,7 +11,7 @@ pub mod select;
 
 use enum_dispatch::enum_dispatch;
 
-use std::collections::HashSet;
+use std::{cell::RefCell, collections::HashSet, rc::Weak};
 
 pub mod prelude {
     pub use crate::algebra::iu::IURef;
@@ -37,6 +37,17 @@ pub enum Op {
     TableScan(TableScan),
 }
 
+impl Op {
+    pub fn set_parent(&mut self, parent: RefCell<Weak<Op>>) {
+        match self {
+            Op::Join(join) => join.parent = parent,
+            Op::Print(print) => print.parent = parent,
+            Op::Select(select) => select.parent = parent,
+            Op::TableScan(table_scan) => table_scan.parent = parent,
+        }
+    }
+}
+
 /// Core trait for all relational algebra operators.
 #[enum_dispatch(Op)]
 pub trait Operator: std::fmt::Debug {
@@ -48,7 +59,11 @@ pub trait Operator: std::fmt::Debug {
 #[cfg(test)]
 pub(crate) fn shape(op: &Op) -> String {
     match op {
-        Op::Join(j) => format!("Join({}, {})", shape(&j.left_child.borrow()), shape(&j.right_child.borrow())),
+        Op::Join(j) => format!(
+            "Join({}, {})",
+            shape(&j.left_child.borrow()),
+            shape(&j.right_child.borrow())
+        ),
         Op::Print(p) => format!("Print({})", shape(&p.child.borrow())),
         Op::Select(s) => format!("Select({})", shape(&s.child.borrow())),
         Op::TableScan(_) => "TableScan".to_string(),

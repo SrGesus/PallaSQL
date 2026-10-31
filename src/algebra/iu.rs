@@ -66,7 +66,10 @@ impl PartialEq for IURef {
 impl Eq for IURef {}
 
 impl Hash for IURef {
-    fn hash<H>(&self, hasher: &mut H) where H: Hasher {
+    fn hash<H>(&self, hasher: &mut H)
+    where
+        H: Hasher,
+    {
         hasher.write_usize(Rc::as_ptr(&self.0) as usize);
     }
 }
@@ -81,12 +84,15 @@ impl Deref for IURef {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
     use super::*;
+    use std::collections::HashSet;
 
     #[test]
     fn test_iu_ref_same_iu() {
-        let iu = Rc::new(IU { name: "a".to_string(), r#type: Type::new_integer() });
+        let iu = Rc::new(IU {
+            name: "a".to_string(),
+            r#type: Type::new_integer(),
+        });
 
         let mut set: HashSet<IURef> = HashSet::new();
 
@@ -98,8 +104,14 @@ mod tests {
 
     #[test]
     fn test_iu_ref_different_ius() {
-        let iu1 = Rc::new(IU { name: "a".to_string(), r#type: Type::new_integer() });
-        let iu2 = Rc::new(IU { name: "a".to_string(), r#type: Type::new_integer() });
+        let iu1 = Rc::new(IU {
+            name: "a".to_string(),
+            r#type: Type::new_integer(),
+        });
+        let iu2 = Rc::new(IU {
+            name: "a".to_string(),
+            r#type: Type::new_integer(),
+        });
 
         let mut set: HashSet<IURef> = HashSet::new();
 

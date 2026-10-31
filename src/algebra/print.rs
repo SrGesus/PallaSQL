@@ -4,8 +4,8 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::{Rc, Weak};
 
-use crate::algebra::{Op, Operator};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, Operator};
 
 /// Print operator that outputs query results.
 ///

@@ -42,6 +42,10 @@ impl TypeTrait for Integer {
     fn matches_tag(tag: Tag) -> bool {
         matches!(tag, Tag::Integer)
     }
+
+    fn type_name() -> &'static str {
+        "Integer"
+    }
 }
 
 impl std::ops::Add for Integer {

@@ -75,6 +75,25 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
         unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
     }
 
+    fn transmute<T: TypeTrait>(self) -> T {
+        debug_assert_eq!(size_of::<T>(), size_of::<Self>());
+        debug_assert_eq!(align_of::<T>(), align_of::<Self>());
+        debug_assert_eq!(
+            Self::type_name(),
+            T::type_name(),
+            "Attempted to cast {} into {}",
+            Self::type_name(),
+            T::type_name()
+        );
+
+        // Unsafe if T and Self are not the same type, but we asserted it is
+        let new = unsafe { std::ptr::read(&self as *const Self as *const T) };
+        std::mem::forget(self); // Stop value from being dropped in this function
+        new
+    }
+
+    fn type_name() -> &'static str;
+
     /// True if given tag is valid for this type
     fn matches_tag(tag: Tag) -> bool;
 }
@@ -116,8 +135,15 @@ impl<'a> AsType<'a> for &'a [u8] {
 
 impl<T2: TypeTrait> ToType for &T2 {
     fn to_type<T: TypeTrait>(self, _type: Type) -> T {
-        assert_eq!(size_of::<T>(), size_of::<T2>());
-        assert_eq!(align_of::<T>(), align_of::<T2>());
+        debug_assert_eq!(size_of::<T>(), size_of::<T2>());
+        debug_assert_eq!(align_of::<T>(), align_of::<T2>());
+        debug_assert_eq!(
+            T2::type_name(),
+            T::type_name(),
+            "Attempted to cast {} into {}",
+            T2::type_name(),
+            T::type_name()
+        );
 
         // Cast
         // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
@@ -128,8 +154,15 @@ impl<T2: TypeTrait> ToType for &T2 {
 
 impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
     fn as_type<T: TypeTrait>(&self) -> &'a T {
-        assert_eq!(size_of::<T>(), size_of::<T2>());
-        assert_eq!(align_of::<T>(), align_of::<T2>());
+        debug_assert_eq!(size_of::<T>(), size_of::<T2>());
+        debug_assert_eq!(align_of::<T>(), align_of::<T2>());
+        debug_assert_eq!(
+            T2::type_name(),
+            T::type_name(),
+            "Attempted to cast {} into {}",
+            T2::type_name(),
+            T::type_name()
+        );
 
         unsafe { &*(*self as *const T2 as *const T) }
     }
@@ -343,6 +376,24 @@ impl std::fmt::Debug for Type {
     }
 }
 
+impl std::fmt::Display for Type {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let r#type = match self.r#type() {
+            Tag::Bool => "Bool".to_ascii_lowercase(),
+            Tag::Integer => "Integer".to_ascii_lowercase(),
+            Tag::Numeric => format!("numeric({}, {})", self.precision(), self.scale()),
+            Tag::Text => "Text".to_ascii_lowercase(),
+            Tag::Char => format!("char({})", self.precision()),
+            Tag::VarChar => format!("varchar({})", self.precision()),
+            Tag::Timestamp => "Timestamp".to_ascii_lowercase(),
+        };
+
+        let nullability = if !self.is_nullable() { " not null" } else { "" };
+
+        write!(f, "{}{}", r#type, nullability)
+    }
+}
+
 impl From<u64> for Type {
     fn from(code: u64) -> Self {
         Self { code }
@@ -369,6 +420,8 @@ impl From<&Type> for u64 {
 
 #[cfg(test)]
 mod tests {
+    use crate::types::{numeric::Numeric, prelude::Timestamp};
+
     use super::*;
 
     #[test]
@@ -409,5 +462,18 @@ mod tests {
     #[should_panic(expected = "NUMERIC precision must be between")]
     fn test_numeric_precision() {
         Type::new_numeric(numeric::MAX_PRECISION_NUMERIC + 1, 0);
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    #[should_panic(expected = "Attempted to cast Timestamp into Numeric")]
+    fn test_invalid_transmute() {
+        let _ = Timestamp::new(0).transmute::<Numeric>();
+    }
+
+    #[cfg(debug_assertions)]
+    #[test]
+    fn test_valid_transmute() {
+        let _ = Timestamp::new(0).transmute::<Timestamp>();
     }
 }

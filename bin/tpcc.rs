@@ -471,14 +471,16 @@ mod tests {
 
         let table_no = db.get_table("neworder").unwrap();
         // look up [no_o_id = 2101, no_d_id = 1, no_w_id = 4] in neworder
-        let row_ids = table_no.rowid_where(
-            [
-                ("no_o_id", Filter::Eq(&Integer::new(2101))),
-                ("no_d_id", Filter::Eq(&Integer::new(1))),
-                ("no_w_id", Filter::Eq(&Integer::new(4))),
-            ]
-            .into_iter(),
-        ).collect::<Vec<_>>();
+        let row_ids = table_no
+            .rowid_where(
+                [
+                    ("no_o_id", Filter::Eq(&Integer::new(2101))),
+                    ("no_d_id", Filter::Eq(&Integer::new(1))),
+                    ("no_w_id", Filter::Eq(&Integer::new(4))),
+                ]
+                .into_iter(),
+            )
+            .collect::<Vec<_>>();
         assert_eq!(vec![0], row_ids);
 
         // assert that o_ol_cnt = 14 for [o_id = 2101, o_d_id = 1, o_w_id = 4] in order
@@ -499,14 +501,16 @@ mod tests {
         assert_eq!(Numeric::new(14), cnt);
 
         // assert that [no_o_id = 3001, no_d_id = 1, no_w_id = 4] is not in neworder yet
-        let row_ids = table_no.rowid_where(
-            [
-                ("no_o_id", Filter::Eq(&Integer::new(3001))),
-                ("no_d_id", Filter::Eq(&Integer::new(1))),
-                ("no_w_id", Filter::Eq(&Integer::new(4))),
-            ]
-            .into_iter(),
-        ).collect::<Vec<_>>();
+        let row_ids = table_no
+            .rowid_where(
+                [
+                    ("no_o_id", Filter::Eq(&Integer::new(3001))),
+                    ("no_d_id", Filter::Eq(&Integer::new(1))),
+                    ("no_w_id", Filter::Eq(&Integer::new(4))),
+                ]
+                .into_iter(),
+            )
+            .collect::<Vec<_>>();
         assert_eq!(Vec::<usize>::new(), row_ids);
     }
 

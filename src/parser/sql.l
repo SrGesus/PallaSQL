@@ -1,15 +1,31 @@
 %%
+\. "."
 , ","
 ; ";"
 \( "("
 \) ")"
 
+= "="
+
+\* "*"
+\+ "+"
+- "-"
+
+(?i:and) "AND"
+(?i:or) "OR"
+
 (?i:create) "CREATE"
 (?i:copy) "COPY"
+(?i:select) "SELECT"
+(?i:describe) "DESCRIBE"
 
 (?i:table) "TABLE"
+(?i:tables) "TABLES"
 (?i:delimiter) "DELIMITER"
 (?i:from) "FROM"
+(?i:where) "WHERE"
+(?i:as) "AS"
+
 
 (?i:bool) "BOOL"
 (?i:integer) "INTEGER"
@@ -23,6 +39,10 @@
 (?i:null) "NULL"
 (?i:primary) "PRIMARY"
 (?i:key) "KEY"
+
+
+(?i:true) "TRUE"
+(?i:false) "FALSE"
 
 [A-Za-z_@#][A-Za-z0-9_@#$]* "IDENTIFIER"
 [0-9]+ "INTEGER_VALUE"

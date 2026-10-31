@@ -45,7 +45,13 @@ impl<TT: ToType> Filter<TT> {
         )
     }
 
-    pub fn scan<'a, const LEN: usize, T: TypeTrait>(self, col: &'a ColumnGen<LEN, T>) -> Box<dyn Iterator<Item = usize> + 'a> where TT: 'a {
+    pub fn scan<'a, const LEN: usize, T: TypeTrait>(
+        self,
+        col: &'a ColumnGen<LEN, T>,
+    ) -> Box<dyn Iterator<Item = usize> + 'a>
+    where
+        TT: 'a,
+    {
         match self {
             Filter::Lt(_) => todo!(),
             Filter::LE(_) => todo!(),
@@ -61,7 +67,10 @@ impl<TT: ToType> Filter<TT> {
         self,
         row_ids: impl Iterator<Item = usize> + 'a,
         col: &'a ColumnGen<LEN, T>,
-    ) -> Box<dyn Iterator<Item = usize> + 'a> where TT: 'a  {
+    ) -> Box<dyn Iterator<Item = usize> + 'a>
+    where
+        TT: 'a,
+    {
         match self {
             Filter::Lt(_) => todo!(),
             Filter::LE(_) => todo!(),

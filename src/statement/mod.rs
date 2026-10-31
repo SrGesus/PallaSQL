@@ -13,6 +13,7 @@
 
 pub mod copy;
 pub mod create;
+pub mod describe;
 pub mod select;
 
 use std::error::Error;
@@ -29,7 +30,10 @@ pub trait Statement: std::fmt::Debug {
     /// - Query optimization (Task 5)
     /// - Data structure initialization
     /// - Resource allocation
-    fn prepare(&mut self, db: &mut Database) -> Result<(), Box<dyn Error>>;
+    fn prepare(&mut self, _db: &mut Database) -> Result<(), Box<dyn Error>> {
+        // Nothing to do
+        Ok(())
+    }
 
     /// Executes the prepared statement.
     ///

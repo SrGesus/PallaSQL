@@ -234,6 +234,10 @@ impl TypeTrait for Numeric {
     fn matches_tag(tag: Tag) -> bool {
         matches!(tag, Tag::Numeric)
     }
+
+    fn type_name() -> &'static str {
+        "Numeric"
+    }
 }
 
 impl std::ops::Add for Numeric {
@@ -344,6 +348,10 @@ mod tests {
         output_eq!(n, type_2_0, "2");
 
         let n = Numeric::input("99", type_2_0).unwrap();
+        assert_eq!(n.value, 99);
+        output_eq!(n, type_2_0, "99");
+
+        let n = Numeric::input("99.", type_2_0).unwrap();
         assert_eq!(n.value, 99);
         output_eq!(n, type_2_0, "99");
 

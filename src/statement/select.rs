@@ -1,8 +1,8 @@
 //! SELECT statement implementation.
 
 use std::error::Error;
-use std::rc::Rc;
 use std::io::Write;
+use std::rc::Rc;
 
 use crate::algebra::Op;
 use crate::db::Database;

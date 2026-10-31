@@ -53,6 +53,10 @@ impl TypeTrait for Bool {
     fn matches_tag(tag: Tag) -> bool {
         matches!(tag, Tag::Bool)
     }
+
+    fn type_name() -> &'static str {
+        "Bool"
+    }
 }
 
 #[cfg(test)]
