@@ -11,17 +11,20 @@
 
 pub mod scope;
 
+use crate::algebra::join::Join;
 use crate::algebra::print::Print;
+use crate::algebra::scan::TableScan;
 use crate::db::column::Column;
 use crate::db::{self, Database};
 use crate::statement::describe::DescribeStatement;
 use std::error::Error;
+use std::iter::zip;
 use std::rc::Rc;
 
 use crate::algebra::Op;
 use crate::parser::ast;
 use crate::parser::expr::{BinaryExpression, Expression, Literal};
-use crate::semana::scope::Scope;
+use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
@@ -73,7 +76,7 @@ impl SemanticAnalysis<'_> {
                 DescribeStatement::Table(table)
             }
             ast::Describe::Query(query) => {
-                DescribeStatement::Query(self.analyze_select(query, &mut Scope::default())?)
+                DescribeStatement::Query(self.analyze_select(&query, &mut Scope::default())?)
             }
         })
     }
@@ -115,7 +118,7 @@ impl SemanticAnalysis<'_> {
         }
 
         let mut columns: Vec<Column<{ db::SEGMENT_SIZE }>> = vec![];
-        for mut c in stmt.table.columns {
+        for c in stmt.table.columns {
             if c.nullable {
                 Err(format!(
                     "Table {} has NULL column {}.\nNULL columns are not supported.",
@@ -150,7 +153,7 @@ impl SemanticAnalysis<'_> {
     /// Analyzes a SELECT statement AST node.
     fn analyze_select_stmt(&self, stmt: ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
         let mut scope = Scope::default();
-        let op = self.analyze_select(stmt, &mut scope)?;
+        let op = self.analyze_select(&stmt, &mut scope)?;
 
         // todo: put print operator on top of the operator tree (using the remaining IUs of the scope)
 
@@ -161,9 +164,9 @@ impl SemanticAnalysis<'_> {
     /// Builds relational algebra tree from SELECT statement components.
     fn analyze_select(
         &self,
-        stmt: ast::Query,
+        stmt: &ast::Query,
         scope: &mut Scope,
-    ) -> Result<Rc<Op>, Box<dyn Error>> {
+    ) -> Result<Box<Op>, Box<dyn Error>> {
         // todo: analyze the from clause first, then the where clause, and finally the target clause
 
         dbg!(stmt);
@@ -175,29 +178,70 @@ impl SemanticAnalysis<'_> {
     ///
     /// Validates:
     /// - Table names exist
-    /// - There's no ambiguous
+    /// - There's no ambiguous aliases
     fn analyze_from(
         &self,
         from: &[(ast::QueryFrom, String)],
         scope: &mut Scope,
-    ) -> Result<Rc<Op>, Box<dyn Error>> {
-        // todo: for each table reference in the from clause, analyze the table reference and
-        //       build a algebra tree out of the operators returned from analyze_table_reference()
-        //       with cross products (i.e., joins without join condition)
+    ) -> Result<Box<Op>, Box<dyn Error>> {
+        // for each table reference in the from clause, analyze the table reference and
+        //   build a algebra tree out of the operators returned from analyze_table_reference()
+        //   with cross products (i.e., joins without join condition)
+        let mut final_op = None;
         for (from, alias) in from {
-            match from {
+            let op = match from {
                 ast::QueryFrom::Table(table) => {
                     let Some(table) = self.db.get_table(table) else {
                         return Err(format!("Table {} does not exist.", table))?;
                     };
+
+                    let scan = TableScan::new(table);
+
+                    let ius: Vec<IUMap> = zip(&table.cols, &scan.iurefs)
+                        .map(|(c, iu)| IUMap::new(c.id().to_string(), iu.clone()))
+                        .collect();
+
+                    // Add ius to scope
+                    if alias.is_empty() {
+                        scope.add_ius(&table.id, ius)?;
+                    } else {
+                        scope.add_ius(&alias, ius)?;
+                    }
+
+                    scan.into()
                 }
                 ast::QueryFrom::Subquery(query) => {
-                    //use analyze select on this query probably
-                    todo!()
+                    // collerated subqueries in FROM not supported because it's not
+                    // compatible with what I have in mind
+                    let mut scope_subquery = Scope::default();
+
+                    // after this, scope_subquery will only have the desired ius
+                    let op = self.analyze_select(query, &mut scope_subquery)?;
+
+                    let ius = scope_subquery.to_iumap();
+
+                    // Add ius to scope
+                    if alias.is_empty() {
+                        let a = scope.next_subquery_alias();
+                        scope.add_ius(&a, ius)?;
+                    } else {
+                        scope.add_ius(alias, ius)?;
+                    }
+
+                    op
                 }
+            };
+
+            // Build the tree
+            final_op = if let Some(o) = final_op {
+                Some(Join::new(o, op).into())
+            } else {
+                Some(op)
             }
         }
-        todo!()
+
+        // Hopefully never happens and is a parser error
+        final_op.ok_or(Err("Empty for clause")?)
     }
 
     /// Analyzes WHERE clause and adds selection operators.
@@ -205,8 +249,8 @@ impl SemanticAnalysis<'_> {
         &self,
         r#where: &[BinaryExpression],
         scope: &mut Scope,
-        op: Rc<Op>,
-    ) -> Result<Rc<Op>, Box<dyn Error>> {
+        op: Box<Op>,
+    ) -> Result<Box<Op>, Box<dyn Error>> {
         // todo: put the (binary) expressions of the where clause as select operators on top of the passed operator
 
         todo!()
@@ -217,8 +261,8 @@ impl SemanticAnalysis<'_> {
         &self,
         target: &[Expression],
         scope: &mut Scope,
-        op: Rc<Op>,
-    ) -> Result<Rc<Op>, Box<dyn Error>> {
+        op: Box<Op>,
+    ) -> Result<Box<Op>, Box<dyn Error>> {
         // todo: change the IU scope such that the only remaining IUs are the ones referenced in the target list
         //       (you do not have to change the passed operator ... why are we passing the operator to this function
         //       then? because this is the place where map operators would be put on top of the tree, e.g., if the
@@ -278,7 +322,7 @@ impl SemanticAnalysis<'_> {
     }
 
     // /// Analyzes table references and creates scan operators.
-    // fn analyze_table_reference(&self, r#ref: &ast::TableRef, db: &Database, scope: &mut Scope) -> Result<Rc<Op>, Box<dyn Error>> {
+    // fn analyze_table_reference(&self, r#ref: &ast::TableRef, db: &Database, scope: &mut Scope) -> Result<Box<Op>, Box<dyn Error>> {
     //     todo!()
     // }
 }

@@ -7,7 +7,6 @@
 use crate::algebra::iu::IURef;
 use crate::parser::expr::ColId;
 
-use std::collections::HashMap;
 use std::error::Error;
 
 /// Maps a column alias to its corresponding Information Unit.
@@ -15,7 +14,7 @@ use std::error::Error;
 /// IUMap represents the binding between a column name (as referenced in the query)
 /// and the actual IU object that provides the column's metadata and identity.
 /// The alias might be different from the IU's actual name due to renaming columns.
-// #[derive(Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct IUMap {
     /// The alias name used to reference this column (e.g., "customer_id", "id")
     pub alias: String,
@@ -23,23 +22,35 @@ pub struct IUMap {
     pub iu: IURef,
 }
 
+impl IUMap {
+    pub fn new(alias: String, iu: IURef) -> Self {
+        Self { alias, iu }
+    }
+}
+
 /// Manages column name resolution and scope during semantic analysis.
 ///
 /// The Scope tracks which columns are available in the current query context
 /// and resolves column references to their corresponding IUs.
-#[derive(Default)]
+#[derive(Default, Clone, Debug)]
 pub struct Scope {
     /// Maps table names/aliases to their available columns.
     ///
     /// The HashMap key is the table name or alias (e.g., "customers", "c").
     /// The table name/alias may be empty, e.g., for unnamed subqueries.
     /// The inner Vec maintains column order and maps column aliases to IUs.
-    pub ius: HashMap<String, Vec<IUMap>>,
+    pub ius: Vec<(String, Vec<IUMap>)>,
     /// Number of unnamed subqueries observed to date
     pub subquery_count: u32,
 }
 
 impl Scope {
+    fn get(&self, key: &str) -> Option<&Vec<IUMap>> {
+        self.ius
+            .iter()
+            .find_map(|(table, i)| if table == key { Some(i) } else { None })
+    }
+
     /// Resolves a column reference to its corresponding Information Unit.
     ///
     /// Searches the scope for a column matching the given reference and returns
@@ -55,7 +66,6 @@ impl Scope {
         if qualified {
             // Check table in c.table
             match self
-                .ius
                 .get(&c.table)
                 .and_then(|cs| Some(cs.iter().find(|iumap| iumap.alias == c.column)))
             {
@@ -101,11 +111,77 @@ impl Scope {
             Err("Empty alias")?
         }
 
-        if self.ius.contains_key(alias) {
+        if self.get(alias).is_some() {
             Err(format!("Duplicate alias \"{}\"", alias))?
         }
 
-        self.ius.insert(alias.to_string(), ius);
+        self.ius.push((alias.to_string(), ius));
         Ok(())
+    }
+
+    /// Consumes scope to be turned into a flat list of IUMap
+    pub fn to_iumap(self) -> Vec<IUMap> {
+        todo!()
+    }
+
+    pub fn next_subquery_alias(&mut self) -> String {
+        self.subquery_count += 1;
+        format!("unnamed_subquery{}", self.subquery_count)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+
+    use std::rc::Rc;
+
+    use crate::{algebra::iu::IU, types::Type};
+
+    use super::*;
+
+    fn iumap(alias: &str) -> IUMap {
+        IUMap {
+            alias: alias.to_string(),
+            iu: IURef(Rc::new(IU {
+                name: String::new(),
+                r#type: Type::new_bool(),
+            })),
+        }
+    }
+
+    fn colid(table: &str, column: &str) -> ColId {
+        ColId {
+            table: table.to_string(),
+            column: column.to_string(),
+        }
+    }
+
+    #[test]
+    fn test_scope() {
+        let mut scope = Scope::default();
+
+        scope.add_ius("", vec![iumap("column1")]).unwrap_err();
+        scope.add_ius("table1", vec![iumap("column1")]).unwrap();
+
+        // Repeating alias is error
+        scope.add_ius("table1", vec![iumap("column1")]).unwrap_err();
+
+        // No ambiguity here
+        scope.iu(&colid("", "column1")).unwrap();
+        scope.iu(&colid("table1", "column1")).unwrap();
+
+        scope
+            .add_ius(
+                "table2",
+                vec![iumap("column2"), iumap("column3"), iumap("column1")],
+            )
+            .unwrap();
+
+        // Now it's ambiguous
+        scope.iu(&colid("", "column1")).unwrap_err();
+
+        // Have to specify table
+        scope.iu(&colid("table1", "column1")).unwrap();
+        scope.iu(&colid("table2", "column1")).unwrap();
     }
 }

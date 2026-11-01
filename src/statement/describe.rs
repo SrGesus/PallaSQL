@@ -2,9 +2,6 @@
 
 use std::error::Error;
 use std::io::Write;
-use std::rc::Rc;
-
-use crossterm::style::Stylize;
 
 use crate::algebra::Op;
 use crate::db::Database;
@@ -17,7 +14,7 @@ use crate::util::io::PrettyTable;
 pub enum DescribeStatement {
     Tables,
     Table(String),
-    Query(Rc<Op>),
+    Query(Box<Op>),
 }
 
 impl Statement for DescribeStatement {

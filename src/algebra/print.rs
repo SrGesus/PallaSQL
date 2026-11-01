@@ -1,11 +1,9 @@
 //! Print operator for outputting query results.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::rc::{Rc, Weak};
+use std::ptr::NonNull;
 
+use crate::algebra::Op;
 use crate::algebra::iu::IURef;
-use crate::algebra::{Op, Operator};
 
 /// Print operator that outputs query results.
 ///
@@ -13,25 +11,29 @@ use crate::algebra::{Op, Operator};
 /// tuples and formatting them for display.
 #[derive(Debug)]
 pub struct Print {
-    /// Reference to parent operator (itself for root nodes)
-    pub parent: RefCell<Weak<Op>>,
-    /// Child operator providing tuples
-    pub child: RefCell<Rc<Op>>,
+    /// Reference to parent operator
+    pub parent: Option<NonNull<Op>>,
+    /// Owned child operator providing tuples
+    pub child: Box<Op>,
     // TODO: More fields, e.g., for IURefs of output columns
+    pub names: Vec<String>,
+    pub iurefs: Vec<IURef>,
 }
 
 impl Print {
     /// Creates a new Print operator with the specified child.
-    pub fn new(child: Rc<Op>) -> Self {
+    pub fn new(child: Box<Op>) -> Self {
         Self {
-            parent: RefCell::new(Weak::new()),
-            child: RefCell::new(child),
+            parent: None,
+            child: child,
+            names: todo!(),
+            iurefs: todo!(),
         }
     }
 }
 
-impl Operator for Print {
-    fn ius(&self) -> &Vec<IURef> {
-        todo!()
+impl Into<Box<Op>> for Print {
+    fn into(self) -> Box<Op> {
+        Op::Print(self).boxed()
     }
 }

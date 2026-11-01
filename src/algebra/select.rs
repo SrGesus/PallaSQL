@@ -1,34 +1,34 @@
 //! Select operator for filtering rows based on predicates.
 
-use std::cell::RefCell;
-use std::collections::HashSet;
-use std::rc::{Rc, Weak};
+use std::ptr::NonNull;
 
-use crate::algebra::iu::IURef;
-use crate::algebra::{Op, Operator};
+use crate::algebra::Op;
+use crate::parser::expr::Expression;
 
 /// Selection operator that filters tuples based on a predicate.
 #[derive(Debug)]
 pub struct Select {
     /// Reference to parent operator
-    pub parent: RefCell<Weak<Op>>,
+    pub parent: Option<NonNull<Op>>,
     /// Child operator providing tuples
-    pub child: RefCell<Rc<Op>>,
+    pub child: Box<Op>,
     // TODO: More fields, e.g., filter predicates (the WHERE condition)
+    pub predicate: Expression,
 }
 
 impl Select {
     /// Creates a new Select operator with the specified child.
-    pub fn new(child: Rc<Op>) -> Self {
+    pub fn new(child: Box<Op>, predicate: Expression) -> Self {
         Self {
-            parent: RefCell::new(Weak::new()),
-            child: RefCell::new(child),
+            parent: None,
+            child,
+            predicate,
         }
     }
 }
 
-impl Operator for Select {
-    fn ius(&self) -> &Vec<IURef> {
-        todo!()
+impl Into<Box<Op>> for Select {
+    fn into(self) -> Box<Op> {
+        Op::Select(self).boxed()
     }
 }
