@@ -1,6 +1,8 @@
 use std::error::Error;
 use std::io::Write;
 
+use crate::types::prelude::*;
+use crate::types::value::{VT, Value};
 use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
@@ -138,6 +140,23 @@ impl Numeric {
             scale as u16,
         ))
     }
+
+    pub fn cast_to_value(self, from_type: Type, to_type: Type) -> Result<Value, Value> {
+        Ok(match to_type.r#type() {
+            Tag::Bool => Value::Bool(Bool::new(self.value != 0)),
+            // Do like most DBMS and ROUND numeric to integer
+            Tag::Integer => todo!(),
+            Tag::Numeric => Value::Numeric(
+                self.cast(from_type, to_type)
+                    .map_err(|_| Value::Numeric(self))?,
+            ),
+            Tag::Char | Tag::VarChar | Tag::Text => Value::Text(
+                Text::input(&format!("{}", VT(Value::Numeric(self), from_type)), to_type)
+                    .map_err(|_| Value::Numeric(self))?,
+            ),
+            Tag::Timestamp => Err(Value::Numeric(self))?,
+        })
+    }
 }
 
 impl TypeTrait for Numeric {
@@ -218,6 +237,20 @@ impl TypeTrait for Numeric {
 
     /// Writes a Numeric to the output writer.
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert_eq!(r#type.r#type(), Tag::Numeric);
+
+        let scale = r#type.scale() as usize;
+        if scale == 0 {
+            return write!(writer, "{}", self.value);
+        }
+
+        let sign = if self.value < 0 { "-" } else { "" };
+        let abs = self.value.unsigned_abs();
+        let shift = NUMERIC_SHIFTS[scale];
+        write!(writer, "{sign}{}.{:0scale$}", abs / shift, abs % shift)
+    }
+
+    fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result {
         assert_eq!(r#type.r#type(), Tag::Numeric);
 
         let scale = r#type.scale() as usize;

@@ -5,6 +5,7 @@ use std::hash::{Hash, Hasher};
 use std::io::Write;
 use std::ptr::NonNull;
 
+use crate::types::prelude::*;
 use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
@@ -91,6 +92,10 @@ impl Text {
     fn alloc_copy(bytes: &[u8]) -> NonNull<u8> {
         NonNull::from(Box::leak(Box::<[u8]>::from(bytes))).cast()
     }
+
+    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
+        Value::input(self.as_str(), to_type).map_err(|_| Value::Text(self))
+    }
 }
 
 impl TypeTrait for Text {
@@ -137,6 +142,15 @@ impl TypeTrait for Text {
         ));
         writer.write_all(self.as_bytes())
     }
+
+    fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result {
+        assert!(matches!(
+            r#type.r#type(),
+            Tag::Char | Tag::VarChar | Tag::Text
+        ));
+        write!(writer, "{}", self.as_str())
+    }
+
     fn matches_tag(tag: Tag) -> bool {
         matches!(tag, Tag::Text | Tag::VarChar | Tag::Char)
     }

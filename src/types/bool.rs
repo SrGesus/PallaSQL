@@ -1,6 +1,10 @@
 use std::error::Error;
 use std::io::Write;
+use std::ops::Deref;
 
+use crate::types::prelude::*;
+
+use crate::types::value::Value;
 use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
@@ -19,11 +23,36 @@ impl Bool {
     pub fn new(value: bool) -> Self {
         Self { value }
     }
+
+    /// Try to cast self into to_type and if that fails give self back as a value
+    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
+        let ss = |_| Value::Bool(self);
+        let value = match to_type.r#type() {
+            Tag::Bool => Value::Bool(self),
+            Tag::Integer => Value::Integer(Integer::new(if self.value { 1 } else { 0 })),
+            Tag::Numeric => Value::Numeric(
+                Numeric::input(if self.value { "1" } else { "0" }, to_type).map_err(ss)?,
+            ),
+            Tag::Text | Tag::Char | Tag::VarChar => Value::Text(
+                Text::input(if self.value { "true" } else { "false" }, to_type).map_err(ss)?,
+            ),
+            Tag::Timestamp => Err(Value::Bool(self))?,
+        };
+        Ok(value)
+    }
 }
 
 impl From<Bool> for bool {
     fn from(value: Bool) -> Self {
         value.value
+    }
+}
+
+impl Deref for Bool {
+    type Target = bool;
+
+    fn deref(&self) -> &Self::Target {
+        &self.value
     }
 }
 
@@ -46,6 +75,11 @@ impl TypeTrait for Bool {
 
     /// Writes a Bool to the output writer.
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert_eq!(r#type.r#type(), Tag::Bool);
+        write!(writer, "{}", self.value)
+    }
+
+    fn output_fmt(&self, r#type: Type, writer: &mut core::fmt::Formatter) -> std::fmt::Result {
         assert_eq!(r#type.r#type(), Tag::Bool);
         write!(writer, "{}", self.value)
     }

@@ -11,26 +11,27 @@
 
 pub mod scope;
 
-use crate::algebra::join::Join;
+use crate::algebra::join::{Join, JoinType};
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::db::column::Column;
 use crate::db::{self, Database};
 use crate::statement::describe::DescribeStatement;
+use crate::types::value::Value;
 use std::error::Error;
 use std::iter::zip;
 use std::rc::Rc;
 
 use crate::algebra::Op;
 use crate::parser::ast;
-use crate::parser::expr::{BinaryExpression, Expression, Literal};
+use crate::parser::expr::{BinaryExpression, BinaryOperator, Expression, Literal, UnaryExpression};
 use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
 use crate::statement::select::SelectStatement;
-use crate::types::Type;
 use crate::types::numeric::MAX_PRECISION_NUMERIC;
+use crate::types::{Type, numeric};
 
 /// Semantic analyzer that validates AST nodes and produces executable statements.
 ///
@@ -76,7 +77,7 @@ impl SemanticAnalysis<'_> {
                 DescribeStatement::Table(table)
             }
             ast::Describe::Query(query) => {
-                DescribeStatement::Query(self.analyze_select(&query, &mut Scope::default())?)
+                DescribeStatement::Query(self.analyze_select(query, &mut Scope::default())?)
             }
         })
     }
@@ -153,25 +154,32 @@ impl SemanticAnalysis<'_> {
     /// Analyzes a SELECT statement AST node.
     fn analyze_select_stmt(&self, stmt: ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
         let mut scope = Scope::default();
-        let op = self.analyze_select(&stmt, &mut scope)?;
+        let op = self.analyze_select(stmt, &mut scope)?;
 
         // todo: put print operator on top of the operator tree (using the remaining IUs of the scope)
 
-        Print::new(op);
+        // Print::new(op);
         todo!()
     }
 
     /// Builds relational algebra tree from SELECT statement components.
     fn analyze_select(
         &self,
-        stmt: &ast::Query,
+        query: ast::Query,
         scope: &mut Scope,
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // todo: analyze the from clause first, then the where clause, and finally the target clause
 
-        dbg!(stmt);
-
-        todo!()
+        dbg!(&query);
+        // Analyze FROM adding the Scans and Joins stuff
+        let mut op = self.analyze_from(query.from, scope)?;
+        // Analyze WHERE adding the Selects
+        if let Some(r#where) = query.r#where {
+            op = self.analyze_where(*r#where, scope, op)?;
+        }
+        // Analyze SELECT doing Maps (not yet) and
+        op = self.analyze_target(query.targets, scope, op)?;
+        Ok(op)
     }
 
     /// Analyzes FROM clause and builds table scan operators.
@@ -181,7 +189,7 @@ impl SemanticAnalysis<'_> {
     /// - There's no ambiguous aliases
     fn analyze_from(
         &self,
-        from: &[(ast::QueryFrom, String)],
+        from: Vec<(ast::QueryFrom, String)>,
         scope: &mut Scope,
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // for each table reference in the from clause, analyze the table reference and
@@ -191,7 +199,7 @@ impl SemanticAnalysis<'_> {
         for (from, alias) in from {
             let op = match from {
                 ast::QueryFrom::Table(table) => {
-                    let Some(table) = self.db.get_table(table) else {
+                    let Some(table) = self.db.get_table(&table) else {
                         return Err(format!("Table {} does not exist.", table))?;
                     };
 
@@ -218,14 +226,14 @@ impl SemanticAnalysis<'_> {
                     // after this, scope_subquery will only have the desired ius
                     let op = self.analyze_select(query, &mut scope_subquery)?;
 
-                    let ius = scope_subquery.to_iumap();
+                    let ius = scope_subquery.to_iumap_subquery()?;
 
                     // Add ius to scope
                     if alias.is_empty() {
                         let a = scope.next_subquery_alias();
                         scope.add_ius(&a, ius)?;
                     } else {
-                        scope.add_ius(alias, ius)?;
+                        scope.add_ius(&alias, ius)?;
                     }
 
                     op
@@ -234,7 +242,7 @@ impl SemanticAnalysis<'_> {
 
             // Build the tree
             final_op = if let Some(o) = final_op {
-                Some(Join::new(o, op).into())
+                Some(Join::new(o, op, JoinType::CrossJoin).into())
             } else {
                 Some(op)
             }
@@ -247,19 +255,19 @@ impl SemanticAnalysis<'_> {
     /// Analyzes WHERE clause and adds selection operators.
     fn analyze_where(
         &self,
-        r#where: &[BinaryExpression],
+        r#where: Expression,
         scope: &mut Scope,
         op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // todo: put the (binary) expressions of the where clause as select operators on top of the passed operator
-
+        let expr = self.analyze_expression(r#where, scope)?;
         todo!()
     }
 
     /// Analyzes SELECT target list and updates scope.
     fn analyze_target(
         &self,
-        target: &[Expression],
+        target: Vec<(Expression, String)>,
         scope: &mut Scope,
         op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
@@ -276,21 +284,42 @@ impl SemanticAnalysis<'_> {
     /// Performs type checking and column resolution on expressions.
     fn analyze_expression(
         &self,
-        expr: &Expression,
+        expr: Expression,
         scope: &mut Scope,
     ) -> Result<Expression, Box<dyn Error>> {
         // todo: check types and replace all ColumnRef (if column can be found in scope) with IURef, and all Literal
         //       with Const (see analyze_literal)
+        Ok(match expr {
+            Expression::ColumnRef(col_id) => Expression::IURef(scope.iu(&col_id)?),
+            Expression::Literal(literal) => self.analyze_literal(literal)?,
+            Expression::BinaryExpr(binary_expression) => {
+                self.analyze_binary_expression(binary_expression, scope)?
+            }
+            Expression::UnaryExpr(unary_expression) => match unary_expression.op {
+                crate::parser::expr::UnaryOperator::Neg => todo!(),
+                crate::parser::expr::UnaryOperator::Pos => unary_expression.expr,
+            },
+            Expression::Subquery(query) => {
+                let mut subquery_scope = scope.clone();
+                let op = self.analyze_select(query, &mut subquery_scope)?;
 
-        todo!()
+                dbg!(op);
+
+                unimplemented!()
+            }
+            // Expression already has been analyzed before... for some reason
+            Expression::Const(v, t) => Expression::Const(v, t),
+            Expression::IURef(i) => Expression::IURef(i),
+        })
     }
 
     /// Analyzes a literal and returns a constant expression.
-    fn analyze_literal(&self, literal: &Literal) -> Result<Expression, Box<dyn Error>> {
+    fn analyze_literal(&self, literal: Literal) -> Result<Expression, Box<dyn Error>> {
         // type of a literal:
         //  - Integer: INTEGER
         //  - Numeric: NUMERIC with as many digits as the literal, e.g., NUMERIC(4, 2) for 12.34
         //  - Text: TEXT
+        //  - Bool: BOOL
         let literal_type = |literal: &Literal| -> Result<Type, Box<dyn Error>> {
             match literal {
                 Literal::Integer(s) => {
@@ -303,9 +332,19 @@ impl SemanticAnalysis<'_> {
                         .split_once('.')
                         .ok_or_else(|| format!("numeric literal {s} has no decimal point"))?;
                     let digits = |s: &str| s.chars().filter(char::is_ascii_digit).count() as u32;
-                    let (precision, scale) = (digits(before) + digits(after), digits(after));
-                    if precision > MAX_PRECISION_NUMERIC {
-                        return Err(format!("numeric literal {s} exceeds the maximum precision {MAX_PRECISION_NUMERIC}").into());
+                    let (precision, scale) = (digits(before) + digits(after), digits(after) as u16);
+                    if precision > numeric::MAX_PRECISION_NUMERIC {
+                        return Err(format!(
+                            "numeric literal {s} exceeds the maximum precision {}",
+                            numeric::MAX_PRECISION_NUMERIC
+                        )
+                        .into());
+                    }
+                    if scale > numeric::MAX_SCALE_NUMERIC {
+                        Err(format!(
+                            "numeric literal {s} exceeds the maximum scale {}",
+                            numeric::MAX_SCALE_NUMERIC
+                        ))?
                     }
                     // at least one digit, e.g., for .0
                     Ok(Type::new_numeric(precision.max(1), scale as u16))
@@ -317,14 +356,48 @@ impl SemanticAnalysis<'_> {
 
         // todo: determine the type of the literal with literal_type, parse it into a Value with Value::input(), and
         //       return an Expression::Const, so that invalid literals are reported during the semantic analysis
+        let r#type = literal_type(&literal)?;
+        let value = Value::input(literal.value(), r#type);
 
         todo!()
     }
 
-    // /// Analyzes table references and creates scan operators.
-    // fn analyze_table_reference(&self, r#ref: &ast::TableRef, db: &Database, scope: &mut Scope) -> Result<Box<Op>, Box<dyn Error>> {
-    //     todo!()
-    // }
+    fn analyze_binary_expression(
+        &self,
+        mut expr: Box<BinaryExpression>,
+        scope: &mut Scope,
+    ) -> Result<Expression, Box<dyn Error>> {
+        // Resolve child expressions
+        expr.l = self.analyze_expression(expr.l, scope)?;
+        expr.r = self.analyze_expression(expr.r, scope)?;
+
+        // If they're both const evaluate into a new const
+        if let Expression::Const(lv, lt) = expr.l {
+            if let Expression::Const(rv, rt) = expr.r {
+                let (v, t) = expr.op.evaluate((lv, lt), (rv, rt))?;
+                return Ok(Expression::Const(v, t));
+            }
+            // Move ownership of l back to expr
+            expr.l = Expression::Const(lv, lt);
+        }
+
+        // If there is exactly one IURef it should be on the left
+        if let Expression::IURef(_) = &expr.r {
+            match &expr.l {
+                Expression::IURef(_) => (), // do nothing
+                _ => expr.invert(),         // invert binexpr
+            }
+        }
+
+        Ok(Expression::BinaryExpr(expr))
+    }
+
+    fn analyze_unary_expression(
+        &self,
+        mut expr: Box<UnaryExpression>,
+    ) -> Result<Expression, Box<dyn Error>> {
+        todo!();
+    }
 }
 
 #[cfg(test)]

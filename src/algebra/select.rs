@@ -11,8 +11,8 @@ pub struct Select {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
     /// Child operator providing tuples
-    pub child: Box<Op>,
-    // TODO: More fields, e.g., filter predicates (the WHERE condition)
+    pub child: Option<Box<Op>>,
+    // filter predicate (the entire WHERE condition)
     pub predicate: Expression,
 }
 
@@ -21,7 +21,7 @@ impl Select {
     pub fn new(child: Box<Op>, predicate: Expression) -> Self {
         Self {
             parent: None,
-            child,
+            child: Some(child),
             predicate,
         }
     }

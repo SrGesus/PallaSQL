@@ -16,8 +16,9 @@ use crate::db::Table;
 pub struct TableScan {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
-    // TODO: More fields, e.g., for IURefs of columns to produce
+    // Name of the table to be scanned
     pub table: String,
+    // Table columns as IURefs
     pub iurefs: Vec<IURef>,
 }
 

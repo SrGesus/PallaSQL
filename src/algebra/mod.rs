@@ -59,11 +59,11 @@ impl Op {
 
         match self.as_mut() {
             Op::Join(join) => {
-                join.left_child.set_parent(parent);
-                join.right_child.set_parent(parent);
+                join.left_child.as_mut().unwrap().set_parent(parent);
+                join.right_child.as_mut().unwrap().set_parent(parent);
             }
-            Op::Print(print) => print.child.set_parent(parent),
-            Op::Select(select) => select.child.set_parent(parent),
+            Op::Print(print) => print.child.as_mut().unwrap().set_parent(parent),
+            Op::Select(select) => select.child.as_mut().unwrap().set_parent(parent),
             Op::TableScan(_) => (),
             Op::Null => panic!("Null Operator observed"),
         }
@@ -73,7 +73,7 @@ impl Op {
         match self {
             Op::Join(join) => &join.iurefs,
             Op::Print(print) => &print.iurefs,
-            Op::Select(select) => select.child.ius(),
+            Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
             Op::Null => panic!("Null Operator observed"),
         }
@@ -90,9 +90,13 @@ impl Default for Op {
 #[cfg(test)]
 pub(crate) fn shape(op: &Op) -> String {
     match op {
-        Op::Join(j) => format!("Join({}, {})", shape(&j.left_child), shape(&j.right_child)),
-        Op::Print(p) => format!("Print({})", shape(&p.child)),
-        Op::Select(s) => format!("Select({})", shape(&s.child)),
+        Op::Join(j) => format!(
+            "Join({}, {})",
+            shape(&j.left_child.as_ref().unwrap()),
+            shape(&j.right_child.as_ref().unwrap())
+        ),
+        Op::Print(p) => format!("Print({})", shape(&p.child.as_ref().unwrap())),
+        Op::Select(s) => format!("Select({})", shape(&s.child.as_ref().unwrap())),
         Op::TableScan(_) => "TableScan".to_string(),
         Op::Null => panic!("Null Operator observed"),
     }

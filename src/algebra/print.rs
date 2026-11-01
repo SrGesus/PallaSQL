@@ -4,6 +4,7 @@ use std::ptr::NonNull;
 
 use crate::algebra::Op;
 use crate::algebra::iu::IURef;
+use crate::semana::scope::IUMap;
 
 /// Print operator that outputs query results.
 ///
@@ -14,20 +15,22 @@ pub struct Print {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
     /// Owned child operator providing tuples
-    pub child: Box<Op>,
-    // TODO: More fields, e.g., for IURefs of output columns
+    pub child: Option<Box<Op>>,
+    // Final names of the columns to be printed, duplicates is fine here
     pub names: Vec<String>,
+    // Their iurefs
     pub iurefs: Vec<IURef>,
 }
 
 impl Print {
     /// Creates a new Print operator with the specified child.
-    pub fn new(child: Box<Op>) -> Self {
+    pub fn new(child: Box<Op>, targets: Vec<IUMap>) -> Self {
+        let (names, iurefs) = targets.into_iter().map(|i| (i.alias, i.iu)).unzip();
         Self {
             parent: None,
-            child: child,
-            names: todo!(),
-            iurefs: todo!(),
+            child: Some(child),
+            names,
+            iurefs,
         }
     }
 }

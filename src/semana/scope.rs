@@ -120,13 +120,35 @@ impl Scope {
     }
 
     /// Consumes scope to be turned into a flat list of IUMap
-    pub fn to_iumap(self) -> Vec<IUMap> {
-        todo!()
+    /// Usecase being Print
+    pub fn to_iumap_print(self) -> Vec<IUMap> {
+        self.ius.into_iter().flat_map(|(_, i)| i).collect()
     }
 
+    /// Consumes scope to be turned into a flat list of IUMap
+    /// Usecase being for turning scope into subquery outputs
+    ///
+    /// Fails if there are columns sharing an alias
+    pub fn to_iumap_subquery(self) -> Result<Vec<IUMap>, Box<dyn Error>> {
+        let mut iumaps: Vec<IUMap> = Vec::new();
+
+        for iumap in self.ius.into_iter().flat_map(|(_, i)| i) {
+            if iumaps.iter().any(|i| i.alias == iumap.alias) {
+                // Ambiguous iurefs should get new aliases? e.g name name_1 (like duckdb)
+                // Or simply fail?
+                Err(format!("Ambiguous column {} in subquery", iumap.alias))?
+            } else {
+                iumaps.push(iumap);
+            }
+        }
+
+        Ok(iumaps)
+    }
+
+    /// If subqueries don't have an alias, give them one
     pub fn next_subquery_alias(&mut self) -> String {
         self.subquery_count += 1;
-        format!("unnamed_subquery{}", self.subquery_count)
+        format!(".unnamed_subquery{}", self.subquery_count)
     }
 }
 
@@ -183,5 +205,8 @@ mod tests {
         // Have to specify table
         scope.iu(&colid("table1", "column1")).unwrap();
         scope.iu(&colid("table2", "column1")).unwrap();
+
+        // Two columns with same name
+        scope.to_iumap_subquery().unwrap_err();
     }
 }

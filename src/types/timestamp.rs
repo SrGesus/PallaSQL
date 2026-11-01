@@ -1,7 +1,10 @@
-use crate::types::{Tag, Type, TypeTrait};
-use crate::util::io::Output;
 use std::error::Error;
 use std::io::Write;
+
+use crate::types::prelude::*;
+use crate::types::value::VT;
+use crate::types::{Tag, Type, TypeTrait};
+use crate::util::io::Output;
 
 /// Timestamp type for storing date/time values.
 ///
@@ -18,6 +21,20 @@ impl Timestamp {
     pub fn new(value: i64) -> Self {
         Self { value }
     }
+
+    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
+        Ok(match to_type.r#type() {
+            Tag::Char | Tag::VarChar | Tag::Text => Value::Text(
+                Text::input(
+                    &format!("{}", VT(Value::Timestamp(self), Type::new_timestamp())),
+                    to_type,
+                )
+                .map_err(|_| Value::Timestamp(self))?,
+            ),
+            Tag::Timestamp => Value::Timestamp(self),
+            _ => Err(Value::Timestamp(self))?,
+        })
+    }
 }
 
 impl TypeTrait for Timestamp {
@@ -33,6 +50,11 @@ impl TypeTrait for Timestamp {
 
     /// Writes a Timestamp to the output writer.
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert_eq!(r#type.r#type(), Tag::Timestamp);
+        write!(writer, "{}", self.value)
+    }
+
+    fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result {
         assert_eq!(r#type.r#type(), Tag::Timestamp);
         write!(writer, "{}", self.value)
     }

@@ -156,9 +156,9 @@ NumericLiteral -> Result<String, Box<dyn Error>>:
   | '.' IntegerLiteral  { Ok(format!(".{}", $2?)) }
   ;
 
-BoolLiteral -> bool:
-  'TRUE' { true }
-  | 'FALSE' { false }
+BoolLiteral -> String:
+  'TRUE' { String::from("t") }
+  | 'FALSE' { String::from("f") }
   ;
 
 TableIdentifier -> Result<String, Box<dyn Error>>:

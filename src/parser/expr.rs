@@ -5,6 +5,7 @@ use std::error::Error;
 use crate::algebra::iu::IURef;
 use crate::parser::ast::Query;
 use crate::types::Type;
+use crate::types::bool::Bool;
 use crate::types::value::Value;
 
 /// Represents any SQL expression that can be evaluated.
@@ -40,7 +41,16 @@ pub enum Literal {
     /// Text literal without the quotes (e.g., foo for 'foo')
     Text(String),
     /// Boolean literal, true or false
-    Bool(bool),
+    Bool(String),
+}
+
+impl Literal {
+    /// Returns the text of the literal.
+    pub fn value(&self) -> &str {
+        match self {
+            Literal::Integer(s) | Literal::Numeric(s) | Literal::Text(s) | Literal::Bool(s) => s,
+        }
+    }
 }
 
 /// AST node for column identifiers (e.g., table.column or column).
@@ -62,6 +72,31 @@ pub enum BinaryOperator {
     Eq,
     /// AND
     And,
+}
+
+impl BinaryOperator {
+    pub fn evaluate(
+        &self,
+        (lv, lt): (Value, Type),
+        (rv, rt): (Value, Type),
+    ) -> Result<(Value, Type), Box<dyn Error>> {
+        match self {
+            BinaryOperator::Eq => {
+                todo!();
+            }
+            BinaryOperator::And => {
+                if let (Value::Bool(l), Value::Bool(r)) = (
+                    lv.cast(lt, Type::new_bool())?,
+                    rv.cast(rt, Type::new_bool())?,
+                ) {
+                    Ok((Value::Bool(Bool::new(l == r)), Type::new_bool()))
+                } else {
+                    // We tried casting to bool so we will get bool
+                    unreachable!();
+                }
+            }
+        }
+    }
 }
 
 /// Binary expression combining two operands with an operator.
@@ -88,6 +123,15 @@ impl BinaryExpression {
             r: right,
             op,
         }))
+    }
+
+    pub fn invert(&mut self) {
+        // Change operators if not commutative (e.g >)
+        match self.op {
+            // Commutative Operators
+            _ => (),
+        }
+        std::mem::swap(&mut self.l, &mut self.r);
     }
 }
 

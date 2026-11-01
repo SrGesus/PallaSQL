@@ -4,6 +4,7 @@
 //! integers, strings, decimals, and timestamps. All types support parsing from strings
 //! and display formatting.
 
+use core::fmt;
 use std::{error::Error, hash::Hash, ptr::slice_from_raw_parts};
 
 use crate::util::io::Output;
@@ -64,6 +65,9 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
 
     /// Writes Type to output writer
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()>;
+
+    /// Writes Type to formatter writer
+    fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result;
 
     /// Bytes representation of content of value
     fn as_bytes_content(&self) -> &[u8] {
@@ -291,6 +295,17 @@ impl Type {
             Tag::Numeric => "Numeric",
             Tag::Char | Tag::Text | Tag::VarChar => "Text",
             Tag::Timestamp => "Timestamp",
+        }
+    }
+
+    pub fn type_name(&self) -> &'static str {
+        use prelude::*;
+        match self.r#type() {
+            Tag::Bool => Bool::type_name(),
+            Tag::Integer => Integer::type_name(),
+            Tag::Numeric => Numeric::type_name(),
+            Tag::Char | Tag::Text | Tag::VarChar => Text::type_name(),
+            Tag::Timestamp => Timestamp::type_name(),
         }
     }
 

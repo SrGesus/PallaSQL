@@ -1,7 +1,8 @@
 use std::error::Error;
 use std::io::Write;
 
-use crate::types::numeric::Numeric;
+use crate::types::prelude::*;
+use crate::types::value::Value;
 use crate::types::{Tag, Type, TypeTrait};
 use crate::util::io::Output;
 
@@ -20,6 +21,20 @@ impl Integer {
     pub fn new(value: i32) -> Self {
         Self { value }
     }
+
+    /// Try to cast self into to_type and if that fails give self back as a value
+    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
+        let a = |_| Value::Integer(self);
+        Ok(match to_type.r#type() {
+            Tag::Bool => Value::Bool(Bool::new(self.value != 0)),
+            Tag::Integer => Value::Integer(self),
+            Tag::Numeric => Value::Numeric(self.to_numeric(to_type).map_err(a)?),
+            Tag::Char | Tag::VarChar | Tag::Text => {
+                Value::Text(Text::input(&format!("{}", self.value), to_type).map_err(a)?)
+            }
+            Tag::Timestamp => Err(Value::Integer(self))?,
+        })
+    }
 }
 
 impl TypeTrait for Integer {
@@ -35,6 +50,11 @@ impl TypeTrait for Integer {
 
     /// Writes an Integer to the output writer.
     fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+        assert_eq!(r#type.r#type(), Tag::Integer);
+        write!(writer, "{}", self.value)
+    }
+
+    fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result {
         assert_eq!(r#type.r#type(), Tag::Integer);
         write!(writer, "{}", self.value)
     }
