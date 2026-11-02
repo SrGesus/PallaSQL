@@ -45,10 +45,19 @@ pub struct Scope {
 }
 
 impl Scope {
+    /// Get table's iumaps from table alias
     fn get(&self, key: &str) -> Option<&Vec<IUMap>> {
         self.ius
             .iter()
             .find_map(|(table, i)| if table == key { Some(i) } else { None })
+    }
+
+    /// Get iumap from iuref
+    fn get_iu(&self, iuref: &IURef) -> Option<&IUMap> {
+        self.ius
+            .iter()
+            .flat_map(|(_, m)| m.iter())
+            .find(|i| iuref == &i.iu)
     }
 
     /// Resolves a column reference to its corresponding Information Unit.
@@ -119,20 +128,54 @@ impl Scope {
         Ok(())
     }
 
-    /// Consumes scope to be turned into a flat list of IUMap
-    /// Usecase being Print
-    pub fn to_iumap_print(self) -> Vec<IUMap> {
-        self.ius.into_iter().flat_map(|(_, i)| i).collect()
+    /// End this scope, removing every entry and saving these
+    /// Nothing stops it from being used but uh don't use it
+    pub fn finalize(&mut self, iurefs: Vec<(String, IURef)>) {
+        // Get all iumaps and use the scope's alias if no alias is explicitly specified
+        self.ius = vec![(
+            String::new(),
+            iurefs
+                .into_iter()
+                .map(|(alias, iu)| IUMap {
+                    alias: if alias.is_empty() {
+                        self.get_iu(&iu).unwrap().alias.clone()
+                    } else {
+                        alias
+                    },
+                    iu,
+                })
+                .collect(),
+        )];
     }
 
-    /// Consumes scope to be turned into a flat list of IUMap
+    pub fn finalize_glob(&mut self) {
+        // Get ALL iumaps
+        self.ius = vec![(
+            String::new(),
+            std::mem::take(&mut self.ius)
+                .into_iter()
+                .flat_map(|(_, i)| i)
+                .collect(),
+        )];
+    }
+
+    /// flat list of IUMap
+    pub fn to_iumap(self) -> Vec<IUMap> {
+        self.ius
+            .into_iter()
+            .next()
+            .expect("Called Scope::to_iumap without finalizing Scope")
+            .1
+    }
+
+    /// Consumes scope into a flat list of IUMap
     /// Usecase being for turning scope into subquery outputs
     ///
     /// Fails if there are columns sharing an alias
     pub fn to_iumap_subquery(self) -> Result<Vec<IUMap>, Box<dyn Error>> {
         let mut iumaps: Vec<IUMap> = Vec::new();
 
-        for iumap in self.ius.into_iter().flat_map(|(_, i)| i) {
+        for iumap in self.to_iumap() {
             if iumaps.iter().any(|i| i.alias == iumap.alias) {
                 // Ambiguous iurefs should get new aliases? e.g name name_1 (like duckdb)
                 // Or simply fail?
@@ -207,6 +250,9 @@ mod tests {
         scope.iu(&colid("table2", "column1")).unwrap();
 
         // Two columns with same name
-        scope.to_iumap_subquery().unwrap_err();
+        scope.finalize_glob();
+        scope.clone().to_iumap_subquery().unwrap_err();
+        // Fine to print tho
+        scope.to_iumap();
     }
 }

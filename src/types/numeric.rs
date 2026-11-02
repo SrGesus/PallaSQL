@@ -40,7 +40,7 @@ const NUMERIC_SHIFTS: [u64; 19] = [
 #[repr(transparent)]
 pub struct Numeric {
     /// Scaled integer representation of the decimal value
-    value: i64,
+    pub value: i64,
 }
 
 /// Operations supported by the Numeric type.

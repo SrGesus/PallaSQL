@@ -13,7 +13,7 @@ use crate::util::io::Output;
 #[repr(transparent)]
 pub struct Integer {
     /// The underlying 32-bit signed integer value
-    value: i32,
+    pub value: i32,
 }
 
 impl Integer {

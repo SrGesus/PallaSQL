@@ -4,9 +4,9 @@ use std::error::Error;
 
 use crate::algebra::iu::IURef;
 use crate::parser::ast::Query;
-use crate::types::Type;
 use crate::types::bool::Bool;
 use crate::types::value::Value;
+use crate::types::{Tag, Type};
 
 /// Represents any SQL expression that can be evaluated.
 ///
@@ -29,6 +29,28 @@ pub enum Expression {
     Const(Value, Type),
     /// Resolved column reference after semantic analysis
     IURef(IURef),
+}
+
+impl Expression {
+    /// Called after initial analysis so must be a resolved expression
+    /// Returns the type that will result from this expression.
+    /// For now not cached so might recalculate same types repeatedly
+    pub fn result_type(&self) -> Type {
+        match self {
+            // Non resolved type
+            Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
+            Expression::BinaryExpr(binary_expression) => binary_expression.result_type(),
+            Expression::UnaryExpr(unary_expression) => unary_expression.result_type(),
+            Expression::Const(_, r#type) => *r#type,
+            Expression::IURef(iuref) => iuref.r#type,
+        }
+    }
+
+    pub fn unexpr(op: UnaryOperator, expr: Expression) -> Self {
+        Self::UnaryExpr(Box::new(UnaryExpression { op, expr }))
+    }
 }
 
 /// Literal as written in the query, before semantic analysis.
@@ -75,27 +97,25 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
+    /// Types must be valid
     pub fn evaluate(
         &self,
         (lv, lt): (Value, Type),
         (rv, rt): (Value, Type),
     ) -> Result<(Value, Type), Box<dyn Error>> {
-        match self {
+        Ok(match self {
             BinaryOperator::Eq => {
                 todo!();
             }
             BinaryOperator::And => {
-                if let (Value::Bool(l), Value::Bool(r)) = (
-                    lv.cast(lt, Type::new_bool())?,
-                    rv.cast(rt, Type::new_bool())?,
-                ) {
-                    Ok((Value::Bool(Bool::new(l == r)), Type::new_bool()))
+                if let (Value::Bool(l), Value::Bool(r)) = (lv, rv) {
+                    (Value::Bool(Bool::new(*l && *r)), Type::new_bool())
                 } else {
-                    // We tried casting to bool so we will get bool
+                    // We should not get Boolean operations on non boolean values
                     unreachable!();
                 }
             }
-        }
+        })
     }
 }
 
@@ -133,6 +153,67 @@ impl BinaryExpression {
         }
         std::mem::swap(&mut self.l, &mut self.r);
     }
+
+    pub fn result_type(&self) -> Type {
+        match self.op {
+            BinaryOperator::Eq | BinaryOperator::And => Type::new_bool(),
+        }
+    }
+
+    pub fn implicit_casts(&self) -> Result<(Type, Type), Box<dyn Error>> {
+        Ok(match self.op {
+            // Implicit casts for comparisons
+            // Kind of aggressive since they have to be about the same
+            BinaryOperator::Eq => {
+                let left_type = self.l.result_type();
+                let right_type = self.r.result_type();
+
+                // If types are equal, all is well
+                if left_type == right_type {
+                    return Ok((left_type, right_type));
+                }
+
+                let default = || match (left_type.r#type(), right_type.r#type()) {
+                    // Different text types are all text
+                    (Tag::Text, Tag::Text) => (left_type, right_type),
+                    (Tag::Numeric, Tag::Numeric) => {
+                        if left_type.scale() == right_type.scale() {
+                            // Same scale can be easily compared
+                            (left_type, right_type)
+                        } else {
+                            // Some kind of logic for dealing with different scales
+                            // maybe only needs to be done in evaluation
+                            todo!()
+                        }
+                    }
+                    // If left type is text, cast it to right
+                    // If right type is numeric cast left to numeric
+                    (Tag::Text, _) | (_, Tag::Numeric) => (right_type, right_type),
+                    _ => (left_type, left_type),
+                };
+
+                // Otherwise types are not exactly the same
+                match (&self.l, &self.r) {
+                    (
+                        Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_),
+                        _,
+                    )
+                    | (
+                        _,
+                        Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_),
+                    ) => unreachable!(),
+                    (Expression::IURef(_), Expression::IURef(_)) => default(),
+                    (_, Expression::IURef(_)) => unreachable!(),
+                    // If only one is IURef simply cast right to it
+                    (Expression::IURef(_), _) => (left_type, left_type),
+                    (_, _) => default(),
+                }
+            }
+
+            // Boolean operations
+            BinaryOperator::And => (Type::new_bool(), Type::new_bool()),
+        })
+    }
 }
 
 impl From<BinaryExpression> for Expression {
@@ -149,6 +230,32 @@ pub enum UnaryOperator {
     Neg,
     /// +
     Pos,
+    /// Cast into type
+    Cast(Type),
+}
+
+impl UnaryOperator {
+    pub fn evaluate(&self, (v, t): (Value, Type)) -> Result<(Value, Type), Box<dyn Error>> {
+        Ok(match self {
+            UnaryOperator::Neg => match v {
+                Value::Integer(mut integer) => {
+                    integer.value = -integer.value;
+                    (Value::Integer(integer), t)
+                }
+                Value::Numeric(mut numeric) => {
+                    numeric.value = -numeric.value;
+                    (Value::Numeric(numeric), t)
+                }
+                _ => Err(format!("operator -({}) not valid", t.type_name()))?,
+            },
+            UnaryOperator::Pos => match v {
+                Value::Integer(integer) => (Value::Integer(integer), t),
+                Value::Numeric(numeric) => (Value::Numeric(numeric), t),
+                _ => Err(format!("operator +({}) not valid", t.type_name()))?,
+            },
+            UnaryOperator::Cast(to_type) => (v.cast(t, *to_type)?, *to_type),
+        })
+    }
 }
 
 /// Unary expression one operand with an operator.
@@ -166,11 +273,25 @@ impl UnaryExpression {
     pub fn new(op: UnaryOperator, expr: Expression) -> Result<Expression, Box<dyn Error>> {
         Ok(Expression::from(UnaryExpression { expr, op }))
     }
+
+    pub fn result_type(&self) -> Type {
+        match self.op {
+            UnaryOperator::Pos | UnaryOperator::Neg => self.expr.result_type(),
+            UnaryOperator::Cast(t) => t,
+        }
+    }
 }
 
 impl From<UnaryExpression> for Expression {
     /// Converts a UnaryExpression into an Expression::UnaryExpr variant.
     fn from(value: UnaryExpression) -> Self {
         Self::UnaryExpr(Box::new(value))
+    }
+}
+
+impl From<Box<UnaryExpression>> for Expression {
+    /// Converts a UnaryExpression into an Expression::UnaryExpr variant.
+    fn from(value: Box<UnaryExpression>) -> Self {
+        Self::UnaryExpr(value)
     }
 }

@@ -14,23 +14,24 @@ pub mod scope;
 use crate::algebra::join::{Join, JoinType};
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
+use crate::algebra::select::Select;
 use crate::db::column::Column;
 use crate::db::{self, Database};
 use crate::statement::describe::DescribeStatement;
 use crate::types::value::Value;
 use std::error::Error;
 use std::iter::zip;
-use std::rc::Rc;
 
 use crate::algebra::Op;
 use crate::parser::ast;
-use crate::parser::expr::{BinaryExpression, BinaryOperator, Expression, Literal, UnaryExpression};
+use crate::parser::expr::{
+    BinaryExpression, BinaryOperator, Expression, Literal, UnaryExpression, UnaryOperator,
+};
 use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
 use crate::statement::select::SelectStatement;
-use crate::types::numeric::MAX_PRECISION_NUMERIC;
 use crate::types::{Type, numeric};
 
 /// Semantic analyzer that validates AST nodes and produces executable statements.
@@ -51,7 +52,7 @@ impl SemanticAnalysis<'_> {
 
     /// Analyzes an AST statement and converts it to an executable Statement.
     pub fn analyze(&self, stmt: ast::Statement) -> Result<Box<dyn Statement>, Box<dyn Error>> {
-        // TODO: Dispatch to the analysis of the respective statement type
+        // Dispatch to the analysis of the respective statement type
         Ok(match stmt {
             ast::Statement::CreateTable(stmt) => Box::from(self.analyze_create_stmt(stmt)?),
             ast::Statement::CopyTable(stmt) => Box::from(self.analyze_copy_stmt(stmt)?),
@@ -156,10 +157,10 @@ impl SemanticAnalysis<'_> {
         let mut scope = Scope::default();
         let op = self.analyze_select(stmt, &mut scope)?;
 
-        // todo: put print operator on top of the operator tree (using the remaining IUs of the scope)
+        // put print operator on top of the operator tree (using the remaining IUs of the scope)
+        let op = Print::new(op, scope.to_iumap()).into();
 
-        // Print::new(op);
-        todo!()
+        Ok(SelectStatement { op })
     }
 
     /// Builds relational algebra tree from SELECT statement components.
@@ -168,17 +169,19 @@ impl SemanticAnalysis<'_> {
         query: ast::Query,
         scope: &mut Scope,
     ) -> Result<Box<Op>, Box<dyn Error>> {
-        // todo: analyze the from clause first, then the where clause, and finally the target clause
+        // analyze the from clause first, then the where clause, and finally the target clause
 
         dbg!(&query);
+
         // Analyze FROM adding the Scans and Joins stuff
         let mut op = self.analyze_from(query.from, scope)?;
         // Analyze WHERE adding the Selects
         if let Some(r#where) = query.r#where {
             op = self.analyze_where(*r#where, scope, op)?;
         }
-        // Analyze SELECT doing Maps (not yet) and
+        // Analyze SELECT adding Maps (not yet) and Print
         op = self.analyze_target(query.targets, scope, op)?;
+
         Ok(op)
     }
 
@@ -196,6 +199,7 @@ impl SemanticAnalysis<'_> {
         //   build a algebra tree out of the operators returned from analyze_table_reference()
         //   with cross products (i.e., joins without join condition)
         let mut final_op = None;
+
         for (from, alias) in from {
             let op = match from {
                 ast::QueryFrom::Table(table) => {
@@ -245,11 +249,10 @@ impl SemanticAnalysis<'_> {
                 Some(Join::new(o, op, JoinType::CrossJoin).into())
             } else {
                 Some(op)
-            }
+            };
         }
 
-        // Hopefully never happens and is a parser error
-        final_op.ok_or(Err("Empty for clause")?)
+        Ok(final_op.ok_or("Queries with empty FOR clause not yet implemented.")?)
     }
 
     /// Analyzes WHERE clause and adds selection operators.
@@ -257,11 +260,35 @@ impl SemanticAnalysis<'_> {
         &self,
         r#where: Expression,
         scope: &mut Scope,
-        op: Box<Op>,
+        mut op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
-        // todo: put the (binary) expressions of the where clause as select operators on top of the passed operator
-        let expr = self.analyze_expression(r#where, scope)?;
-        todo!()
+        // put the (binary) expressions of the where clause as select operators on top of the passed operator
+
+        // Analyze condition
+        let mut ands = vec![self.analyze_expression(r#where, scope)?];
+        let mut conditions = vec![];
+
+        // For now do what is expected in task 3 and make on select per condition inside AND exprs
+        // In the future better handling might be necessary for funkier where conditions
+        while let Some(expr) = ands.pop() {
+            if let Expression::BinaryExpr(bin_expr) = expr {
+                match bin_expr.op {
+                    BinaryOperator::And => {
+                        ands.push(bin_expr.l);
+                        ands.push(bin_expr.r);
+                    }
+                    _ => conditions.push(Expression::BinaryExpr(bin_expr)),
+                }
+            } else {
+                conditions.push(expr);
+            }
+        }
+
+        for cond in conditions {
+            op = Select::new(op, cond).into();
+        }
+
+        Ok(op)
     }
 
     /// Analyzes SELECT target list and updates scope.
@@ -271,12 +298,37 @@ impl SemanticAnalysis<'_> {
         scope: &mut Scope,
         op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
-        // todo: change the IU scope such that the only remaining IUs are the ones referenced in the target list
+        // change the IU scope such that the only remaining IUs are the ones referenced in the target list
         //       (you do not have to change the passed operator ... why are we passing the operator to this function
         //       then? because this is the place where map operators would be put on top of the tree, e.g., if the
         //       target was an expression like a + 2)
 
-        todo!();
+        // IURefs and alias of each
+
+        if target.is_empty() {
+            scope.finalize_glob();
+            return Ok(op);
+        }
+
+        let mut iurefs = vec![];
+        for (mut t, a) in target {
+            t = self.analyze_expression(t, scope)?;
+            match t {
+                Expression::ColumnRef(_) | Expression::Literal(_) | Expression::Subquery(_) => {
+                    unreachable!()
+                }
+                // Handle IURef
+                Expression::IURef(iuref) => {
+                    iurefs.push((a, iuref));
+                }
+                // Handle map (if it's not const it includes iuref or subquery)
+                Expression::BinaryExpr(_) => unimplemented!(),
+                Expression::UnaryExpr(_) => unimplemented!(),
+                // Handle map or generators
+                Expression::Const(_, _) => unimplemented!(),
+            }
+        }
+        scope.finalize(iurefs);
 
         Ok(op)
     }
@@ -287,7 +339,7 @@ impl SemanticAnalysis<'_> {
         expr: Expression,
         scope: &mut Scope,
     ) -> Result<Expression, Box<dyn Error>> {
-        // todo: check types and replace all ColumnRef (if column can be found in scope) with IURef, and all Literal
+        // check types and replace all ColumnRef (if column can be found in scope) with IURef, and all Literal
         //       with Const (see analyze_literal)
         Ok(match expr {
             Expression::ColumnRef(col_id) => Expression::IURef(scope.iu(&col_id)?),
@@ -295,21 +347,24 @@ impl SemanticAnalysis<'_> {
             Expression::BinaryExpr(binary_expression) => {
                 self.analyze_binary_expression(binary_expression, scope)?
             }
-            Expression::UnaryExpr(unary_expression) => match unary_expression.op {
-                crate::parser::expr::UnaryOperator::Neg => todo!(),
-                crate::parser::expr::UnaryOperator::Pos => unary_expression.expr,
-            },
+            Expression::UnaryExpr(unary_expression) => {
+                self.analyze_unary_expression(unary_expression, scope)?
+            }
             Expression::Subquery(query) => {
+                // If columnrefs can see it it's fine if a subquery sees it at this point?
+                // not sure. Probably yes since we will just use resulting op instead of
+                // Map
                 let mut subquery_scope = scope.clone();
                 let op = self.analyze_select(query, &mut subquery_scope)?;
 
                 dbg!(op);
 
+                // Subquery in WHERE and SELECT not implemented
+                // and yet not sure if i will implement it
                 unimplemented!()
             }
-            // Expression already has been analyzed before... for some reason
-            Expression::Const(v, t) => Expression::Const(v, t),
-            Expression::IURef(i) => Expression::IURef(i),
+            // Expression already has been analyzed before so simply do nothing
+            Expression::Const(_, _) | Expression::IURef(_) => expr,
         })
     }
 
@@ -354,12 +409,12 @@ impl SemanticAnalysis<'_> {
             }
         };
 
-        // todo: determine the type of the literal with literal_type, parse it into a Value with Value::input(), and
+        // determine the type of the literal with literal_type, parse it into a Value with Value::input(), and
         //       return an Expression::Const, so that invalid literals are reported during the semantic analysis
         let r#type = literal_type(&literal)?;
-        let value = Value::input(literal.value(), r#type);
+        let value = Value::input(literal.value(), r#type)?;
 
-        todo!()
+        Ok(Expression::Const(value, r#type))
     }
 
     fn analyze_binary_expression(
@@ -371,7 +426,21 @@ impl SemanticAnalysis<'_> {
         expr.l = self.analyze_expression(expr.l, scope)?;
         expr.r = self.analyze_expression(expr.r, scope)?;
 
-        // If they're both const evaluate into a new const
+        // If there is exactly one IURef it should be on the left for convenience
+        if let Expression::IURef(_) = &expr.r {
+            match &expr.l {
+                Expression::IURef(_) => (), // do nothing
+                _ => expr.invert(),         // invert binexpr
+            }
+        }
+
+        // Implicit casting from binary expressions.
+        let (lt, rt) = expr.implicit_casts()?;
+        expr.l = self.cast_expression(expr.l, lt, scope)?;
+        expr.r = self.cast_expression(expr.r, rt, scope)?;
+
+        // If they're both const evaluate into a new const now. only done
+        // after implicit casting just so i don't have to think about corner cases
         if let Expression::Const(lv, lt) = expr.l {
             if let Expression::Const(rv, rt) = expr.r {
                 let (v, t) = expr.op.evaluate((lv, lt), (rv, rt))?;
@@ -381,22 +450,49 @@ impl SemanticAnalysis<'_> {
             expr.l = Expression::Const(lv, lt);
         }
 
-        // If there is exactly one IURef it should be on the left
-        if let Expression::IURef(_) = &expr.r {
-            match &expr.l {
-                Expression::IURef(_) => (), // do nothing
-                _ => expr.invert(),         // invert binexpr
+        Ok(Expression::BinaryExpr(expr))
+    }
+
+    fn cast_expression(
+        &self,
+        expr: Expression,
+        to_type: Type,
+        scope: &mut Scope,
+    ) -> Result<Expression, Box<dyn Error>> {
+        let from_type = expr.result_type();
+        if from_type == to_type {
+            Ok(expr)
+        } else {
+            let cast = UnaryExpression {
+                op: UnaryOperator::Cast(to_type),
+                expr,
+            };
+
+            // If expression is const evaluate it now
+            if let Expression::Const(v, t) = cast.expr {
+                let (v, t) = cast.op.evaluate((v, t))?;
+                return Ok(Expression::Const(v, t));
+            } else {
+                Ok(cast.into())
             }
         }
-
-        Ok(Expression::BinaryExpr(expr))
     }
 
     fn analyze_unary_expression(
         &self,
         mut expr: Box<UnaryExpression>,
+        scope: &mut Scope,
     ) -> Result<Expression, Box<dyn Error>> {
-        todo!();
+        // Resolve child expression
+        expr.expr = self.analyze_expression(expr.expr, scope)?;
+
+        // If expression is const evaluate it now
+        if let Expression::Const(v, t) = expr.expr {
+            let (v, t) = expr.op.evaluate((v, t))?;
+            return Ok(Expression::Const(v, t));
+        }
+
+        Ok(Expression::UnaryExpr(expr))
     }
 }
 
@@ -459,7 +555,7 @@ mod tests {
         run(&mut db, &format!("copy foo from '{}';", file.display()));
         std::fs::remove_file(&file).unwrap();
 
-        // todo: write tests for your implementation of the semantic analysis, e.g., check that the column a of the
+        // write tests for your implementation of the semantic analysis, e.g., check that the column a of the
         //       table foo contains the values 1 and 2
         let col = db.get_table("foo").unwrap().get("a").unwrap();
         assert_eq!(Integer::new(1), *col.get(0));

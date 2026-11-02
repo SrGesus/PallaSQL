@@ -2,7 +2,6 @@
 
 use std::error::Error;
 use std::io::Write;
-use std::rc::Rc;
 
 use crate::algebra::Op;
 use crate::db::Database;
@@ -12,7 +11,7 @@ use crate::statement::Statement;
 #[derive(Debug)]
 pub struct SelectStatement {
     /// The relational algebra operator tree representing the query plan
-    pub(crate) op: Rc<Op>,
+    pub(crate) op: Box<Op>,
 }
 
 impl Statement for SelectStatement {

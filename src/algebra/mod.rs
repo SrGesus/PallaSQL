@@ -32,8 +32,6 @@ pub enum Op {
     Select(Select),
     /// TableScan operator for reading base table data
     TableScan(TableScan),
-    /// Default value to make manipulating tree easier
-    Null,
 }
 
 impl Op {
@@ -49,7 +47,6 @@ impl Op {
             Op::Print(print) => print.parent = Some(parent),
             Op::Select(select) => select.parent = Some(parent),
             Op::TableScan(table_scan) => table_scan.parent = Some(parent),
-            Op::Null => panic!("Null Operator observed"),
         }
     }
 
@@ -65,7 +62,6 @@ impl Op {
             Op::Print(print) => print.child.as_mut().unwrap().set_parent(parent),
             Op::Select(select) => select.child.as_mut().unwrap().set_parent(parent),
             Op::TableScan(_) => (),
-            Op::Null => panic!("Null Operator observed"),
         }
     }
 
@@ -75,14 +71,7 @@ impl Op {
             Op::Print(print) => &print.iurefs,
             Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
-            Op::Null => panic!("Null Operator observed"),
         }
-    }
-}
-
-impl Default for Op {
-    fn default() -> Self {
-        Op::Null
     }
 }
 
@@ -98,6 +87,5 @@ pub(crate) fn shape(op: &Op) -> String {
         Op::Print(p) => format!("Print({})", shape(&p.child.as_ref().unwrap())),
         Op::Select(s) => format!("Select({})", shape(&s.child.as_ref().unwrap())),
         Op::TableScan(_) => "TableScan".to_string(),
-        Op::Null => panic!("Null Operator observed"),
     }
 }
