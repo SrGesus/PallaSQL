@@ -105,7 +105,18 @@ impl BinaryOperator {
     ) -> Result<(Value, Type), Box<dyn Error>> {
         Ok(match self {
             BinaryOperator::Eq => {
-                todo!();
+                let value = match (lv, rv) {
+                    (Value::Bool(v1), Value::Bool(v2)) => v1 == v2,
+                    (Value::Integer(v1), Value::Integer(v2)) => v1 == v2,
+                    (Value::Numeric(v1), Value::Numeric(v2)) => {
+                        debug_assert_eq!(lt.precision(), rt.precision());
+                        v1 == v2
+                    },
+                    (Value::Text(v1), Value::Text(v2)) => v1 == v2,
+                    (Value::Timestamp(v1), Value::Timestamp(v2)) => v1 == v2,
+                    (_, _) => unreachable!(),
+                };
+                (Value::Bool(Bool::new(value)), Type::new_bool())
             }
             BinaryOperator::And => {
                 if let (Value::Bool(l), Value::Bool(r)) = (lv, rv) {

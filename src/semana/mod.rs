@@ -160,6 +160,8 @@ impl SemanticAnalysis<'_> {
         // put print operator on top of the operator tree (using the remaining IUs of the scope)
         let op = Print::new(op, scope.to_iumap()).into();
 
+        dbg!(&op);
+
         Ok(SelectStatement { op })
     }
 
@@ -171,7 +173,6 @@ impl SemanticAnalysis<'_> {
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // analyze the from clause first, then the where clause, and finally the target clause
 
-        dbg!(&query);
 
         // Analyze FROM adding the Scans and Joins stuff
         let mut op = self.analyze_from(query.from, scope)?;
@@ -357,8 +358,6 @@ impl SemanticAnalysis<'_> {
                 let mut subquery_scope = scope.clone();
                 let op = self.analyze_select(query, &mut subquery_scope)?;
 
-                dbg!(op);
-
                 // Subquery in WHERE and SELECT not implemented
                 // and yet not sure if i will implement it
                 unimplemented!()
@@ -436,8 +435,8 @@ impl SemanticAnalysis<'_> {
 
         // Implicit casting from binary expressions.
         let (lt, rt) = expr.implicit_casts()?;
-        expr.l = self.cast_expression(expr.l, lt, scope)?;
-        expr.r = self.cast_expression(expr.r, rt, scope)?;
+        expr.l = self.cast_expression(expr.l, lt)?;
+        expr.r = self.cast_expression(expr.r, rt)?;
 
         // If they're both const evaluate into a new const now. only done
         // after implicit casting just so i don't have to think about corner cases
@@ -457,7 +456,6 @@ impl SemanticAnalysis<'_> {
         &self,
         expr: Expression,
         to_type: Type,
-        scope: &mut Scope,
     ) -> Result<Expression, Box<dyn Error>> {
         let from_type = expr.result_type();
         if from_type == to_type {
