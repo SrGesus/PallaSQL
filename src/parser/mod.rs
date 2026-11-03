@@ -63,10 +63,8 @@ impl Parser {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{
-        parser::{ast::QueryFrom, expr::ColId},
-        types::{Tag, Type},
-    };
+    use crate::parser::{ast::QueryFrom, expr::ColId};
+    use crate::types::{Tag, Type};
     use ast::{self, Column, CopyTable, CreateTable, Query, Statement, Table};
     use expr::{BinaryExpression, BinaryOperator, Expression, Literal};
 

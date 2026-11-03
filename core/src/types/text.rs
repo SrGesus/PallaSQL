@@ -2,12 +2,9 @@ use std::cmp::Ordering;
 use std::error::Error;
 use std::fmt;
 use std::hash::{Hash, Hasher};
-use std::io::Write;
 use std::ptr::NonNull;
 
 use crate::types::prelude::*;
-use crate::types::{Tag, Type, TypeTrait};
-use crate::util::io::Output;
 
 /// Maximum number of bytes stored inline.
 const INLINE_LEN: u32 = 12;
@@ -48,18 +45,6 @@ impl Text {
         self.prefix
     }
 
-    /// Returns the text as bytes, handling both inline and heap-allocated cases.
-    pub fn as_bytes(&self) -> &[u8] {
-        if self.is_inline() {
-            // prefix and suffix are contiguous; derive the pointer from self to cover both fields
-            unsafe {
-                std::slice::from_raw_parts((self as *const Self as *const u8).add(4), self.len())
-            }
-        } else {
-            unsafe { std::slice::from_raw_parts(self.suffix.ptr.as_ptr(), self.len()) }
-        }
-    }
-
     /// Returns the text as a string slice.
     pub fn as_str(&self) -> &str {
         // SAFETY: Text is only constructed from valid UTF-8
@@ -92,14 +77,9 @@ impl Text {
     fn alloc_copy(bytes: &[u8]) -> NonNull<u8> {
         NonNull::from(Box::leak(Box::<[u8]>::from(bytes))).cast()
     }
-
-    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
-        Value::input(self.as_str(), to_type).map_err(|_| Value::Text(self))
-    }
 }
 
 impl TypeTrait for Text {
-    #[hotpath::measure]
     /// Parses a string into a Text.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         debug_assert!(matches!(
@@ -135,12 +115,12 @@ impl TypeTrait for Text {
     }
 
     /// Writes a Text to the output writer.
-    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut impl std::io::Write) -> std::io::Result<()> {
         assert!(matches!(
             r#type.r#type(),
             Tag::Char | Tag::VarChar | Tag::Text
         ));
-        writer.write_all(self.as_bytes())
+        write!(writer, "{}", self.as_str())
     }
 
     fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result {
@@ -155,8 +135,16 @@ impl TypeTrait for Text {
         matches!(tag, Tag::Text | Tag::VarChar | Tag::Char)
     }
 
-    fn as_bytes_content(&self) -> &[u8] {
-        self.as_bytes()
+    /// Returns the text as bytes, handling both inline and heap-allocated cases.
+    fn as_bytes(&self) -> &[u8] {
+        if self.is_inline() {
+            // prefix and suffix are contiguous; derive the pointer from self to cover both fields
+            unsafe {
+                std::slice::from_raw_parts((self as *const Self as *const u8).add(4), self.len())
+            }
+        } else {
+            unsafe { std::slice::from_raw_parts(self.suffix.ptr.as_ptr(), self.len()) }
+        }
     }
 
     fn type_name() -> &'static str {

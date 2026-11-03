@@ -200,7 +200,8 @@ mod tests {
 
     use std::rc::Rc;
 
-    use crate::{algebra::iu::IU, types::Type};
+    use crate::algebra::iu::IU;
+    use crate::types::Type;
 
     use super::*;
 

@@ -1,5 +1,4 @@
 pub mod io;
-pub mod iter;
 
 use memchr::memchr;
 

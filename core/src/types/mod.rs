@@ -4,26 +4,21 @@
 //! integers, strings, decimals, and timestamps. All types support parsing from strings
 //! and display formatting.
 
-use core::fmt;
 use std::{error::Error, hash::Hash, ptr::slice_from_raw_parts};
 
-use crate::util::io::Output;
-
 /// Asserts that a value is written as the expected string, used by the tests of all types.
-///
 /// Defined before the submodules so that their tests can use it.
 #[cfg(test)]
 macro_rules! output_eq {
     ($value:expr, $type:expr, $expected:expr) => {{
         let mut buf = Vec::new();
-        ($value)
-            .output($type, &mut $crate::util::io::Output::new(&mut buf))
-            .unwrap();
+        ($value).output($type, &mut buf).unwrap();
         assert_eq!(String::from_utf8(buf).unwrap(), $expected);
     }};
 }
 
 pub mod bool;
+pub mod cast;
 pub mod integer;
 pub mod numeric;
 pub mod text;
@@ -31,7 +26,11 @@ pub mod timestamp;
 pub mod value;
 
 pub mod prelude {
+    pub use super::Tag;
+    pub use super::Type;
+    pub use super::TypeTrait;
     pub use super::bool::Bool;
+    pub use super::cast::TypeCast;
     pub use super::integer::Integer;
     pub use super::numeric::Numeric;
     pub use super::text::Text;
@@ -64,28 +63,23 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>>;
 
     /// Writes Type to output writer
-    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()>;
+    fn output(&self, r#type: Type, writer: &mut impl std::io::Write) -> std::io::Result<()>;
 
     /// Writes Type to formatter writer
     fn output_fmt(&self, r#type: Type, writer: &mut std::fmt::Formatter) -> std::fmt::Result;
 
     /// Bytes representation of content of value
-    fn as_bytes_content(&self) -> &[u8] {
+    fn as_bytes(&self) -> &[u8] {
         unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
     }
 
-    /// Bytes representation of raw value
-    fn as_bytes_raw(&self) -> &[u8] {
-        unsafe { &*slice_from_raw_parts(self as *const Self as *const u8, size_of::<Self>()) }
-    }
-
-    fn transmute<T: TypeTrait>(self) -> T {
+    fn assume<T: TypeTrait>(self) -> T {
         debug_assert_eq!(size_of::<T>(), size_of::<Self>());
         debug_assert_eq!(align_of::<T>(), align_of::<Self>());
         debug_assert_eq!(
             Self::type_name(),
             T::type_name(),
-            "Attempted to cast {} into {}",
+            "Assumed {} was {}",
             Self::type_name(),
             T::type_name()
         );
@@ -102,13 +96,10 @@ pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
     fn matches_tag(tag: Tag) -> bool;
 }
 
+/// Either a string to be parsed, or a type that is assumed to be the correct one
 pub trait ToType {
-    /// Either parses, clones, or casts to desired Type
+    /// Either parses the string, assumes it's the desired Type
     fn to_type<T: TypeTrait>(self, r#type: Type) -> T;
-}
-
-pub trait AsType<'a>: 'a + ToType {
-    fn as_type<T: TypeTrait>(&self) -> &'a T;
 }
 
 impl ToType for &str {
@@ -118,59 +109,62 @@ impl ToType for &str {
     }
 }
 
-impl ToType for &[u8] {
-    fn to_type<T: TypeTrait>(self, _type: Type) -> T {
-        debug_assert_eq!(size_of::<T>(), self.len());
-        debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
-
-        // Clone this
-        unsafe { &*(self.as_ptr() as *const T) }.clone()
-    }
-}
-
-impl<'a> AsType<'a> for &'a [u8] {
-    fn as_type<T: TypeTrait>(&self) -> &'a T {
-        debug_assert_eq!(size_of::<T>(), self.len());
-        debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
-
-        unsafe { &*(self.as_ptr() as *const T) }
-    }
-}
-
 impl<T2: TypeTrait> ToType for &T2 {
     fn to_type<T: TypeTrait>(self, _type: Type) -> T {
-        debug_assert_eq!(size_of::<T>(), size_of::<T2>());
-        debug_assert_eq!(align_of::<T>(), align_of::<T2>());
-        debug_assert_eq!(
-            T2::type_name(),
-            T::type_name(),
-            "Attempted to cast {} into {}",
-            T2::type_name(),
-            T::type_name()
-        );
-
-        // Cast
+        // Assume
         // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
         // std::mem::forget(self); // Stop value from being dropped
-        unsafe { &*(self as *const T2 as *const T) }.clone()
+        unsafe { &*(&self as *const Self as *const T) }.clone()
     }
 }
 
-impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
-    fn as_type<T: TypeTrait>(&self) -> &'a T {
-        debug_assert_eq!(size_of::<T>(), size_of::<T2>());
-        debug_assert_eq!(align_of::<T>(), align_of::<T2>());
-        debug_assert_eq!(
-            T2::type_name(),
-            T::type_name(),
-            "Attempted to cast {} into {}",
-            T2::type_name(),
-            T::type_name()
-        );
-
-        unsafe { &*(*self as *const T2 as *const T) }
+impl<T2: TypeTrait> ToType for &mut T2 {
+    fn to_type<T: TypeTrait>(self, _type: Type) -> T {
+        // Assume
+        // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
+        // std::mem::forget(self); // Stop value from being dropped
+        unsafe { &*(&self as *const Self as *const T) }.clone()
     }
 }
+
+// pub trait AsType<'a>: 'a + ToType {
+//     fn as_type<T: TypeTrait>(&self) -> &'a T;
+// }
+
+// impl ToType for &[u8] {
+//     fn to_type<T: TypeTrait>(self, _type: Type) -> T {
+//         debug_assert_eq!(size_of::<T>(), self.len());
+//         debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
+
+//         // Clone this
+//         unsafe { &*(self.as_ptr() as *const T) }.clone()
+//     }
+// }
+
+// impl<'a> AsType<'a> for &'a [u8] {
+//     fn as_type<T: TypeTrait>(&self) -> &'a T {
+//         debug_assert_eq!(size_of::<T>(), self.len());
+//         debug_assert_eq!(0, self.as_ptr().align_offset(align_of::<T>()));
+
+//         unsafe { &*(self.as_ptr() as *const T) }
+//     }
+// }
+
+// impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
+//     fn as_type<T: TypeTrait>(&self) -> &'a T {
+//         debug_assert_eq!(size_of::<T>(), size_of::<T2>());
+//         debug_assert_eq!(align_of::<T>(), align_of::<T2>());
+//         debug_assert_eq!(
+//             T2::type_name(),
+//             T::type_name(),
+//             "Attempted to cast {} into {}",
+//             T2::type_name(),
+//             T::type_name()
+//         );
+
+//         unsafe { &*(*self as *const T2 as *const T) }
+//     }
+// }
 
 /// Compact representation of database types using bit-packed encoding.
 ///
@@ -180,6 +174,7 @@ impl<'a, T2: TypeTrait> AsType<'a> for &'a T2 {
 /// - Bits 23-8: Scale (16 bits)
 /// - Bit 0: Nullable flag (1 bit)
 #[derive(Copy, Clone, Eq, PartialEq, Hash)]
+#[repr(transparent)]
 pub struct Type {
     code: u64,
 }
@@ -217,14 +212,14 @@ impl Type {
     /// Panics if precision or scale are out of valid range.
     pub fn new_numeric(precision: u32, scale: u16) -> Self {
         assert!(
-            0 < precision && precision <= numeric::MAX_PRECISION_NUMERIC,
+            0 < precision && precision <= numeric::MAX_PRECISION,
             "NUMERIC precision must be between 1 and {}",
-            numeric::MAX_PRECISION_NUMERIC
+            numeric::MAX_PRECISION
         );
         assert!(
-            scale <= numeric::MAX_SCALE_NUMERIC,
+            scale <= numeric::MAX_SCALE,
             "NUMERIC scale must be between 0 and {}",
-            numeric::MAX_SCALE_NUMERIC
+            numeric::MAX_SCALE
         );
         Self::new(Tag::Numeric, precision, scale, false)
     }
@@ -288,16 +283,6 @@ impl Type {
     /// Returns the name of the Rust type storing values of this type, for code generation.
     ///
     /// CHAR and VARCHAR values are stored as Text.
-    pub const fn fmt_codegen(&self) -> &'static str {
-        match self.r#type() {
-            Tag::Bool => "Bool",
-            Tag::Integer => "Integer",
-            Tag::Numeric => "Numeric",
-            Tag::Char | Tag::Text | Tag::VarChar => "Text",
-            Tag::Timestamp => "Timestamp",
-        }
-    }
-
     pub fn type_name(&self) -> &'static str {
         use prelude::*;
         match self.r#type() {
@@ -331,27 +316,27 @@ impl Type {
         }
     }
 
-    pub fn as_bytes_content<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
-        use prelude::*;
-        match self.r#type() {
-            Tag::Bool => val.as_type::<Bool>().as_bytes_content(),
-            Tag::Integer => val.as_type::<Integer>().as_bytes_content(),
-            Tag::Numeric => val.as_type::<Numeric>().as_bytes_content(),
-            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_content(),
-            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_content(),
-        }
-    }
+    // pub fn as_bytes_content<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
+    //     use prelude::*;
+    //     match self.r#type() {
+    //         Tag::Bool => val.as_type::<Bool>().as_bytes_content(),
+    //         Tag::Integer => val.as_type::<Integer>().as_bytes_content(),
+    //         Tag::Numeric => val.as_type::<Numeric>().as_bytes_content(),
+    //         Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_content(),
+    //         Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_content(),
+    //     }
+    // }
 
-    pub fn as_bytes_raw<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
-        use prelude::*;
-        match self.r#type() {
-            Tag::Bool => val.as_type::<Bool>().as_bytes_raw(),
-            Tag::Integer => val.as_type::<Integer>().as_bytes_raw(),
-            Tag::Numeric => val.as_type::<Numeric>().as_bytes_raw(),
-            Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_raw(),
-            Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_raw(),
-        }
-    }
+    // pub fn as_bytes_raw<'a>(&self, val: &impl AsType<'a>) -> &'a [u8] {
+    //     use prelude::*;
+    //     match self.r#type() {
+    //         Tag::Bool => val.as_type::<Bool>().as_bytes_raw(),
+    //         Tag::Integer => val.as_type::<Integer>().as_bytes_raw(),
+    //         Tag::Numeric => val.as_type::<Numeric>().as_bytes_raw(),
+    //         Tag::Char | Tag::Text | Tag::VarChar => val.as_type::<Text>().as_bytes_raw(),
+    //         Tag::Timestamp => val.as_type::<Timestamp>().as_bytes_raw(),
+    //     }
+    // }
 
     /// Internal constructor for creating types with all parameters.
     const fn new(tag: Tag, precision: u32, scale: u16, nullable: bool) -> Self {
@@ -476,19 +461,18 @@ mod tests {
     #[test]
     #[should_panic(expected = "NUMERIC precision must be between")]
     fn test_numeric_precision() {
-        Type::new_numeric(numeric::MAX_PRECISION_NUMERIC + 1, 0);
+        Type::new_numeric(numeric::MAX_PRECISION + 1, 0);
     }
 
     #[cfg(debug_assertions)]
     #[test]
-    #[should_panic(expected = "Attempted to cast Timestamp into Numeric")]
-    fn test_invalid_transmute() {
-        let _ = Timestamp::new(0).transmute::<Numeric>();
+    #[should_panic(expected = "Assumed Timestamp was Numeric")]
+    fn test_invalid_assume() {
+        let _ = Timestamp::new(0).assume::<Numeric>();
     }
 
-    #[cfg(debug_assertions)]
     #[test]
-    fn test_valid_transmute() {
-        let _ = Timestamp::new(0).transmute::<Timestamp>();
+    fn test_valid_assume() {
+        assert_eq!(1, Timestamp::new(1).assume::<Timestamp>().value);
     }
 }

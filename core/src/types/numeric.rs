@@ -1,17 +1,13 @@
 use std::error::Error;
-use std::io::Write;
 
 use crate::types::prelude::*;
-use crate::types::value::{VT, Value};
-use crate::types::{Tag, Type, TypeTrait};
-use crate::util::io::Output;
 
 /// Maximum precision (total digits) supported by NUMERIC type
-pub const MAX_PRECISION_NUMERIC: u32 = 18;
+pub const MAX_PRECISION: u32 = 18;
 /// Maximum scale (digits after decimal) supported by NUMERIC type
-pub const MAX_SCALE_NUMERIC: u16 = 18;
+pub const MAX_SCALE: u16 = 18;
 /// Powers of 10 lookup table for efficient scaling operations
-const NUMERIC_SHIFTS: [u64; 19] = [
+pub(crate) const SHIFTS: [u64; 19] = [
     1,
     10,
     100,
@@ -62,7 +58,7 @@ impl Numeric {
     pub fn cast_precision(&self, _type: Type, new_type: Type) -> Result<Numeric, Box<dyn Error>> {
         let (precision, scale) = (new_type.precision(), new_type.scale());
 
-        if self.value.unsigned_abs() >= NUMERIC_SHIFTS[precision as usize] {
+        if self.value.unsigned_abs() >= SHIFTS[precision as usize] {
             let exp = precision as i64 - scale as i64;
             return Err(format!("numeric field overflow, a field with precision {precision}, scale {scale} must round to an absolute value less than 10^{exp}").into());
         }
@@ -78,7 +74,7 @@ impl Numeric {
         let new_scale = new_type.scale() as usize;
 
         let value = if new_scale < current_scale {
-            let shift = NUMERIC_SHIFTS[current_scale - new_scale] as i64;
+            let shift = SHIFTS[current_scale - new_scale] as i64;
             let (quotient, remainder) = (self.value / shift, self.value % shift);
             // the remainder has the sign of the value, so this rounds away from zero
             match remainder.unsigned_abs() * 2 >= shift as u64 {
@@ -86,7 +82,7 @@ impl Numeric {
                 false => quotient,
             }
         } else {
-            let shift = NUMERIC_SHIFTS[new_scale - current_scale] as i64;
+            let shift = SHIFTS[new_scale - current_scale] as i64;
             self.value
                 .checked_mul(shift)
                 .ok_or("numeric value out of range")?
@@ -128,39 +124,20 @@ impl Numeric {
             NumericOp::Mul => (p1 + p2, s1 + s2),
         };
 
-        if scale > MAX_SCALE_NUMERIC as i64 {
-            return Err(format!(
-                "NUMERIC scale {scale} exceeds the maximum scale {MAX_SCALE_NUMERIC}"
-            )
-            .into());
+        if scale > MAX_SCALE as i64 {
+            return Err(
+                format!("NUMERIC scale {scale} exceeds the maximum scale {MAX_SCALE}").into(),
+            );
         }
 
         Ok(Type::new_numeric(
-            precision.min(MAX_PRECISION_NUMERIC as i64) as u32,
+            precision.min(MAX_PRECISION as i64) as u32,
             scale as u16,
         ))
-    }
-
-    pub fn cast_to_value(self, from_type: Type, to_type: Type) -> Result<Value, Value> {
-        Ok(match to_type.r#type() {
-            Tag::Bool => Value::Bool(Bool::new(self.value != 0)),
-            // Do like most DBMS and ROUND numeric to integer
-            Tag::Integer => todo!(),
-            Tag::Numeric => Value::Numeric(
-                self.cast(from_type, to_type)
-                    .map_err(|_| Value::Numeric(self))?,
-            ),
-            Tag::Char | Tag::VarChar | Tag::Text => Value::Text(
-                Text::input(&format!("{}", VT(Value::Numeric(self), from_type)), to_type)
-                    .map_err(|_| Value::Numeric(self))?,
-            ),
-            Tag::Timestamp => Err(Value::Numeric(self))?,
-        })
     }
 }
 
 impl TypeTrait for Numeric {
-    #[hotpath::measure]
     /// Parses a string into a Numeric, rounding half away from zero to the scale of the type.
     fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         debug_assert_eq!(r#type.r#type(), Tag::Numeric);
@@ -219,13 +196,13 @@ impl TypeTrait for Numeric {
         // shift left to the scale, or round the dropped digits
         if decimals <= scale {
             value = value
-                .checked_mul(NUMERIC_SHIFTS[scale - decimals])
+                .checked_mul(SHIFTS[scale - decimals])
                 .ok_or_else(overflow)?;
         } else if round_digit >= 5 {
             value += 1;
         }
 
-        if value >= NUMERIC_SHIFTS[precision] {
+        if value >= SHIFTS[precision] {
             return Err(overflow());
         }
 
@@ -236,7 +213,7 @@ impl TypeTrait for Numeric {
     }
 
     /// Writes a Numeric to the output writer.
-    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut impl std::io::Write) -> std::io::Result<()> {
         assert_eq!(r#type.r#type(), Tag::Numeric);
 
         let scale = r#type.scale() as usize;
@@ -246,7 +223,7 @@ impl TypeTrait for Numeric {
 
         let sign = if self.value < 0 { "-" } else { "" };
         let abs = self.value.unsigned_abs();
-        let shift = NUMERIC_SHIFTS[scale];
+        let shift = SHIFTS[scale];
         write!(writer, "{sign}{}.{:0scale$}", abs / shift, abs % shift)
     }
 
@@ -260,7 +237,7 @@ impl TypeTrait for Numeric {
 
         let sign = if self.value < 0 { "-" } else { "" };
         let abs = self.value.unsigned_abs();
-        let shift = NUMERIC_SHIFTS[scale];
+        let shift = SHIFTS[scale];
         write!(writer, "{sign}{}.{:0scale$}", abs / shift, abs % shift)
     }
 

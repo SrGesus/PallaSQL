@@ -48,8 +48,8 @@
 
           # Environment variables
           shellHook = ''
-            export RUSTUP_HOME=.rustup
-            export CARGO_HOME=.cargo
+            export RUSTUP_HOME=$PWD/.rustup
+            export CARGO_HOME=$PWD/.cargo
             export PATH="$RUSTUP_HOME/bin:$CARGO_HOME/bin:$PATH"
 
             if [ ! -d "$RUSTUP_HOME" ]; then

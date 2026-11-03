@@ -1,10 +1,6 @@
 use std::error::Error;
-use std::io::Write;
 
 use crate::types::prelude::*;
-use crate::types::value::VT;
-use crate::types::{Tag, Type, TypeTrait};
-use crate::util::io::Output;
 
 /// Timestamp type for storing date/time values.
 ///
@@ -13,7 +9,7 @@ use crate::util::io::Output;
 #[repr(transparent)]
 pub struct Timestamp {
     /// The underlying timestamp value
-    value: i64,
+    pub value: i64,
 }
 
 impl Timestamp {
@@ -21,24 +17,9 @@ impl Timestamp {
     pub fn new(value: i64) -> Self {
         Self { value }
     }
-
-    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
-        Ok(match to_type.r#type() {
-            Tag::Char | Tag::VarChar | Tag::Text => Value::Text(
-                Text::input(
-                    &format!("{}", VT(Value::Timestamp(self), Type::new_timestamp())),
-                    to_type,
-                )
-                .map_err(|_| Value::Timestamp(self))?,
-            ),
-            Tag::Timestamp => Value::Timestamp(self),
-            _ => Err(Value::Timestamp(self))?,
-        })
-    }
 }
 
 impl TypeTrait for Timestamp {
-    #[hotpath::measure]
     /// Parses a string into a Timestamp.
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         debug_assert_eq!(r#type.r#type(), Tag::Timestamp);
@@ -49,7 +30,7 @@ impl TypeTrait for Timestamp {
     }
 
     /// Writes a Timestamp to the output writer.
-    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
+    fn output(&self, r#type: Type, writer: &mut impl std::io::Write) -> std::io::Result<()> {
         assert_eq!(r#type.r#type(), Tag::Timestamp);
         write!(writer, "{}", self.value)
     }

@@ -9,30 +9,29 @@
 //! - Constraint validation (primary keys)
 //! - Scope management and name resolution
 
-pub mod scope;
+use std::error::Error;
+use std::iter::zip;
 
+use imlab_core::storage;
+use imlab_core::storage::{Database, Column};
+use imlab_core::types::{Type, numeric};
+use imlab_core::types::value::Value;
+
+use crate::algebra::Op;
 use crate::algebra::join::{Join, JoinType};
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::algebra::select::Select;
-use crate::db::column::Column;
-use crate::db::{self, Database};
-use crate::statement::describe::DescribeStatement;
-use crate::types::value::Value;
-use std::error::Error;
-use std::iter::zip;
-
-use crate::algebra::Op;
 use crate::parser::ast;
-use crate::parser::expr::{
-    BinaryExpression, BinaryOperator, Expression, Literal, UnaryExpression, UnaryOperator,
-};
+use crate::parser::expr::*;
 use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
 use crate::statement::select::SelectStatement;
-use crate::types::{Type, numeric};
+use crate::statement::describe::DescribeStatement;
+
+pub mod scope;
 
 /// Semantic analyzer that validates AST nodes and produces executable statements.
 ///
@@ -119,7 +118,7 @@ impl SemanticAnalysis<'_> {
             Err(format!("Table {} already exists.", stmt.table.id))?;
         }
 
-        let mut columns: Vec<Column<{ db::SEGMENT_SIZE }>> = vec![];
+        let mut columns: Vec<Column<{ storage::SEGMENT_SIZE }>> = vec![];
         for c in stmt.table.columns {
             if c.nullable {
                 Err(format!(
@@ -147,7 +146,7 @@ impl SemanticAnalysis<'_> {
             }
         }
 
-        let table = db::Table::new(stmt.table.id, columns, stmt.table.primary_key);
+        let table = storage::Table::new(stmt.table.id, columns, stmt.table.primary_key);
 
         Ok(CreateStatement { table })
     }
@@ -172,7 +171,6 @@ impl SemanticAnalysis<'_> {
         scope: &mut Scope,
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // analyze the from clause first, then the where clause, and finally the target clause
-
 
         // Analyze FROM adding the Scans and Joins stuff
         let mut op = self.analyze_from(query.from, scope)?;
@@ -387,17 +385,17 @@ impl SemanticAnalysis<'_> {
                         .ok_or_else(|| format!("numeric literal {s} has no decimal point"))?;
                     let digits = |s: &str| s.chars().filter(char::is_ascii_digit).count() as u32;
                     let (precision, scale) = (digits(before) + digits(after), digits(after) as u16);
-                    if precision > numeric::MAX_PRECISION_NUMERIC {
+                    if precision > numeric::MAX_PRECISION {
                         return Err(format!(
                             "numeric literal {s} exceeds the maximum precision {}",
-                            numeric::MAX_PRECISION_NUMERIC
+                            numeric::MAX_PRECISION
                         )
                         .into());
                     }
-                    if scale > numeric::MAX_SCALE_NUMERIC {
+                    if scale > numeric::MAX_SCALE {
                         Err(format!(
                             "numeric literal {s} exceeds the maximum scale {}",
-                            numeric::MAX_SCALE_NUMERIC
+                            numeric::MAX_SCALE
                         ))?
                     }
                     // at least one digit, e.g., for .0
@@ -497,7 +495,8 @@ impl SemanticAnalysis<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{parser::Parser, types::integer::Integer};
+    use crate::parser::Parser;
+    use crate::types::integer::Integer;
 
     /// Parses the input and analyzes its first statement.
     fn analyze(db: &Database, input: &str) -> Result<Box<dyn Statement>, Box<dyn Error>> {
@@ -555,7 +554,7 @@ mod tests {
 
         // write tests for your implementation of the semantic analysis, e.g., check that the column a of the
         //       table foo contains the values 1 and 2
-        let col = db.get_table("foo").unwrap().get("a").unwrap();
+        let col = db.get_table("foo").unwrap().get("a").unwrap().as_Integer();
         assert_eq!(Integer::new(1), *col.get(0));
         assert_eq!(Integer::new(2), *col.get(1));
     }

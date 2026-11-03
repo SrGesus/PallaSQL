@@ -1,12 +1,15 @@
 use std::error::Error;
-use std::io::Write;
-use std::ops::Deref;
 
 use crate::types::prelude::*;
 
-use crate::types::value::Value;
-use crate::types::{Tag, Type, TypeTrait};
-use crate::util::io::Output;
+#[macro_export]
+macro_rules! write_Bool {
+    ($writer:expr, $bool:expr, $type:expr) => {{
+        use $crate::types::Tag;
+        assert_eq!($type.r#type(), Tag::Bool);
+        write!($writer, "{}", $bool.value)
+    }};
+}
 
 /// Boolean type.
 ///
@@ -15,30 +18,13 @@ use crate::util::io::Output;
 #[repr(transparent)]
 pub struct Bool {
     /// The underlying boolean value
-    value: bool,
+    pub value: bool,
 }
 
 impl Bool {
     /// Creates a new Bool from a bool value.
     pub fn new(value: bool) -> Self {
         Self { value }
-    }
-
-    /// Try to cast self into to_type and if that fails give self back as a value
-    pub fn cast_to_value(self, to_type: Type) -> Result<Value, Value> {
-        let ss = |_| Value::Bool(self);
-        let value = match to_type.r#type() {
-            Tag::Bool => Value::Bool(self),
-            Tag::Integer => Value::Integer(Integer::new(if self.value { 1 } else { 0 })),
-            Tag::Numeric => Value::Numeric(
-                Numeric::input(if self.value { "1" } else { "0" }, to_type).map_err(ss)?,
-            ),
-            Tag::Text | Tag::Char | Tag::VarChar => Value::Text(
-                Text::input(if self.value { "true" } else { "false" }, to_type).map_err(ss)?,
-            ),
-            Tag::Timestamp => Err(Value::Bool(self))?,
-        };
-        Ok(value)
     }
 }
 
@@ -48,16 +34,7 @@ impl From<Bool> for bool {
     }
 }
 
-impl Deref for Bool {
-    type Target = bool;
-
-    fn deref(&self) -> &Self::Target {
-        &self.value
-    }
-}
-
 impl TypeTrait for Bool {
-    #[hotpath::measure]
     /// Parses a string into a Bool.
     ///
     /// Accepts true/false, t/f, yes/no, y/n, and 1/0 like PostgreSQL, ignoring case and surrounding whitespace.
@@ -74,14 +51,12 @@ impl TypeTrait for Bool {
     }
 
     /// Writes a Bool to the output writer.
-    fn output(&self, r#type: Type, writer: &mut Output) -> std::io::Result<()> {
-        assert_eq!(r#type.r#type(), Tag::Bool);
-        write!(writer, "{}", self.value)
+    fn output(&self, r#type: Type, writer: &mut impl std::io::Write) -> std::io::Result<()> {
+        write_Bool!(writer, self, r#type)
     }
 
     fn output_fmt(&self, r#type: Type, writer: &mut core::fmt::Formatter) -> std::fmt::Result {
-        assert_eq!(r#type.r#type(), Tag::Bool);
-        write!(writer, "{}", self.value)
+        write_Bool!(writer, self, r#type)
     }
 
     fn matches_tag(tag: Tag) -> bool {

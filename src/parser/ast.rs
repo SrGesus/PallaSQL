@@ -7,7 +7,7 @@
 //!
 //! Currently implements a toy "FOO" format for demonstration purposes.
 
-use crate::types::{self, numeric};
+use imlab_core::types::{self, numeric};
 
 /// Root AST node representing multiple parsed SQL statements.
 #[derive(Debug)]
@@ -99,16 +99,16 @@ impl TryInto<types::Type> for Type {
             Type::Bool => types::Type::new_bool(),
             Type::Integer => types::Type::new_integer(),
             Type::Numeric(p, s) => {
-                if p == 0 || p > numeric::MAX_PRECISION_NUMERIC {
+                if p == 0 || p > numeric::MAX_PRECISION {
                     Err(format!(
                         "NUMERIC precision must be between 1 and {}.",
-                        numeric::MAX_PRECISION_NUMERIC
+                        numeric::MAX_PRECISION
                     ))?;
                 }
-                if s > numeric::MAX_SCALE_NUMERIC {
+                if s > numeric::MAX_SCALE {
                     Err(format!(
                         "NUMERIC scale must be between 0 and {}.",
-                        numeric::MAX_SCALE_NUMERIC
+                        numeric::MAX_SCALE
                     ))?;
                 }
                 types::Type::new_numeric(p, s)

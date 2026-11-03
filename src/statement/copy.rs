@@ -8,7 +8,8 @@ use std::error::Error;
 use std::io::{Read as _, Write};
 use std::os::unix::fs::MetadataExt;
 
-use crate::db::Database;
+use imlab_core::storage::Database;
+
 use crate::parser::ast;
 use crate::statement::Statement;
 use crate::util::ToMemSplit as _;

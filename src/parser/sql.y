@@ -223,7 +223,7 @@ Identifier -> Result<String, Box<dyn Error>>:
   | 'QUOTED_IDENTIFIER'
     {
       let str = $lexer.span_str($1?.span());
-      Ok(str[1..str.len()-1].to_string())
+      Ok(str[1..str.len()-1].replace("\\\"", "\""))
     }
   ;
 

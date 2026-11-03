@@ -1,25 +1,22 @@
-//! Database schema and table management.
-//!
-//! This module provides the core database structure.
+//! Keeps track and manages the tables.
 
-use std::collections::HashMap;
 use std::error::Error;
 
-pub mod table;
-pub use table::*;
+use rustc_hash::FxHashMap;
 
-/// Main database structure containing schema information and data.
+use crate::storage::table::Table;
+
 #[derive(Default)]
+#[repr(C)]
 pub struct Database {
     /// Map of table names to their corresponding Table structure
-    pub tables: HashMap<String, Table>,
+    pub tables: FxHashMap<String, Table>,
 }
 
 impl Database {
     /// Creates a new table in the database.
     pub fn create_table(&mut self, table: Table) -> Result<(), Box<dyn Error>> {
         if self.tables.contains_key(&table.id) {
-            // TODO: Error
             Err(format!("Table named {} already exists", table.id))?;
         }
 

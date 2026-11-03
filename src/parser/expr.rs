@@ -4,9 +4,9 @@ use std::error::Error;
 
 use crate::algebra::iu::IURef;
 use crate::parser::ast::Query;
-use crate::types::bool::Bool;
-use crate::types::value::Value;
-use crate::types::{Tag, Type};
+use imlab_core::types::bool::Bool;
+use imlab_core::types::value::Value;
+use imlab_core::types::{Tag, Type};
 
 /// Represents any SQL expression that can be evaluated.
 ///
@@ -111,7 +111,7 @@ impl BinaryOperator {
                     (Value::Numeric(v1), Value::Numeric(v2)) => {
                         debug_assert_eq!(lt.precision(), rt.precision());
                         v1 == v2
-                    },
+                    }
                     (Value::Text(v1), Value::Text(v2)) => v1 == v2,
                     (Value::Timestamp(v1), Value::Timestamp(v2)) => v1 == v2,
                     (_, _) => unreachable!(),
@@ -120,7 +120,7 @@ impl BinaryOperator {
             }
             BinaryOperator::And => {
                 if let (Value::Bool(l), Value::Bool(r)) = (lv, rv) {
-                    (Value::Bool(Bool::new(*l && *r)), Type::new_bool())
+                    (Value::Bool(Bool::new(l.value && r.value)), Type::new_bool())
                 } else {
                     // We should not get Boolean operations on non boolean values
                     unreachable!();

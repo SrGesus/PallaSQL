@@ -3,9 +3,9 @@
 use std::error::Error;
 use std::io::Write;
 
+use imlab_core::storage::Database;
+
 use crate::algebra::Op;
-use crate::db::Database;
-use crate::db::index::Index;
 use crate::statement::Statement;
 use crate::util::io::PrettyTable;
 

@@ -19,7 +19,7 @@ pub mod select;
 use std::error::Error;
 use std::io::Write;
 
-use crate::db::Database;
+use imlab_core::storage::Database;
 
 /// Trait for executable SQL statements.
 pub trait Statement: std::fmt::Debug {

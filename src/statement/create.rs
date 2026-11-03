@@ -3,8 +3,8 @@
 use std::error::Error;
 use std::io::Write;
 
-use crate::db::Database;
-use crate::db::Table;
+use imlab_core::storage::{Database, Table};
+
 use crate::statement::Statement;
 
 /// Executable CREATE TABLE statement.

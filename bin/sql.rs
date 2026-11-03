@@ -9,7 +9,6 @@ use std::time::Duration;
 use std::{error::Error, time::Instant};
 
 use crossterm::style::Stylize;
-use imlab::db::Database;
 use imlab::parser::Parser;
 use imlab::semana::SemanticAnalysis;
 
@@ -19,6 +18,8 @@ use imlab::semana::SemanticAnalysis;
 /// can enter SQL statements. Each statement is parsed, analyzed, prepared,
 /// and executed in sequence.
 pub fn main() -> Result<(), Box<dyn Error>> {
+    // dbg!(include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib")));
+
     // Initialize the database instance
     let mut db = Database::default();
 
@@ -144,6 +145,7 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
     }
 }
 
+use imlab::storage::Database;
 use reedline::{
     FileBackedHistory, Prompt, PromptHistorySearchStatus, Reedline, Signal, ValidationResult,
     Validator,
