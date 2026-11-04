@@ -70,14 +70,14 @@ impl SemanticAnalysis<'_> {
         Ok(match stmt {
             ast::Describe::Tables => DescribeStatement::Tables,
             ast::Describe::Table(table) => {
-                if let None = self.db.get_table(&table) {
+                if self.db.get_table(&table).is_none() {
                     Err(format!("Table {} does not exist.", table))?;
                 }
 
                 DescribeStatement::Table(table)
             }
             ast::Describe::Query(query) => {
-                DescribeStatement::Query(self.analyze_select(query, &mut Scope::default())?)
+                DescribeStatement::Query(self.analyze_select_stmt(query)?)
             }
         })
     }
@@ -86,7 +86,7 @@ impl SemanticAnalysis<'_> {
     /// - Table name exists
     /// - File exists
     fn analyze_copy_stmt(&self, stmt: ast::CopyTable) -> Result<CopyStatement, Box<dyn Error>> {
-        if let None = self.db.get_table(&stmt.table) {
+        if self.db.get_table(&stmt.table).is_none() {
             Err(format!("Table {} does not exist.", stmt.table))?;
         }
 
@@ -114,7 +114,7 @@ impl SemanticAnalysis<'_> {
         &self,
         mut stmt: ast::CreateTable,
     ) -> Result<CreateStatement, Box<dyn Error>> {
-        if let Some(_) = self.db.get_table(&stmt.table.id) {
+        if self.db.get_table(&stmt.table.id).is_some() {
             Err(format!("Table {} already exists.", stmt.table.id))?;
         }
 
@@ -203,7 +203,7 @@ impl SemanticAnalysis<'_> {
             let op = match from {
                 ast::QueryFrom::Table(table) => {
                     let Some(table) = self.db.get_table(&table) else {
-                        return Err(format!("Table {} does not exist.", table))?;
+                        Err(format!("Table {} does not exist.", table))?
                     };
 
                     let scan = TableScan::new(table);
@@ -356,6 +356,8 @@ impl SemanticAnalysis<'_> {
                 let mut subquery_scope = scope.clone();
                 let op = self.analyze_select(query, &mut subquery_scope)?;
 
+                dbg!(op);
+
                 // Subquery in WHERE and SELECT not implemented
                 // and yet not sure if i will implement it
                 unimplemented!()
@@ -386,11 +388,10 @@ impl SemanticAnalysis<'_> {
                     let digits = |s: &str| s.chars().filter(char::is_ascii_digit).count() as u32;
                     let (precision, scale) = (digits(before) + digits(after), digits(after) as u16);
                     if precision > numeric::MAX_PRECISION {
-                        return Err(format!(
+                        Err(format!(
                             "numeric literal {s} exceeds the maximum precision {}",
                             numeric::MAX_PRECISION
-                        )
-                        .into());
+                        ))?
                     }
                     if scale > numeric::MAX_SCALE {
                         Err(format!(
@@ -399,7 +400,7 @@ impl SemanticAnalysis<'_> {
                         ))?
                     }
                     // at least one digit, e.g., for .0
-                    Ok(Type::new_numeric(precision.max(1), scale as u16))
+                    Ok(Type::new_numeric(precision.max(1), scale))
                 }
                 Literal::Text(_) => Ok(Type::new_text()),
                 Literal::Bool(_) => Ok(Type::new_bool()),
@@ -467,7 +468,7 @@ impl SemanticAnalysis<'_> {
             // If expression is const evaluate it now
             if let Expression::Const(v, t) = cast.expr {
                 let (v, t) = cast.op.evaluate((v, t))?;
-                return Ok(Expression::Const(v, t));
+                Ok(Expression::Const(v, t))
             } else {
                 Ok(cast.into())
             }
@@ -485,10 +486,10 @@ impl SemanticAnalysis<'_> {
         // If expression is const evaluate it now
         if let Expression::Const(v, t) = expr.expr {
             let (v, t) = expr.op.evaluate((v, t))?;
-            return Ok(Expression::Const(v, t));
+            Ok(Expression::Const(v, t))
+        } else {
+            Ok(Expression::UnaryExpr(expr))
         }
-
-        Ok(Expression::UnaryExpr(expr))
     }
 }
 

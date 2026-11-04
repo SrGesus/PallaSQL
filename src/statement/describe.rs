@@ -5,8 +5,8 @@ use std::io::Write;
 
 use imlab_core::storage::Database;
 
-use crate::algebra::Op;
 use crate::statement::Statement;
+use crate::statement::select::SelectStatement;
 use crate::util::io::PrettyTable;
 
 /// Executable DESCRIBE statement.
@@ -14,7 +14,7 @@ use crate::util::io::PrettyTable;
 pub enum DescribeStatement {
     Tables,
     Table(String),
-    Query(Box<Op>),
+    Query(SelectStatement),
 }
 
 impl Statement for DescribeStatement {
@@ -29,16 +29,16 @@ impl Statement for DescribeStatement {
         match self {
             DescribeStatement::Tables => {
                 PrettyTable::print(
-                    &vec!["Table Names"],
-                    &vec![db.tables.keys().map(|s| s.as_str()).collect()],
+                    &["Table Names"],
+                    &[db.tables.keys().map(|s| s.as_str()).collect()],
                     out,
                 )?;
             }
             DescribeStatement::Table(t) => {
                 let table = db.get_table(t).unwrap();
                 PrettyTable::print_table(
-                    &vec!["Name", "Type"],
-                    &vec![
+                    &["Name", "Type"],
+                    &[
                         table.cols.iter().map(|c| c.id().to_string()).collect(),
                         table
                             .cols
@@ -50,7 +50,7 @@ impl Statement for DescribeStatement {
                     out,
                 )?;
             }
-            DescribeStatement::Query(op) => todo!(),
+            DescribeStatement::Query(_) => todo!(),
         }
         Ok(())
     }

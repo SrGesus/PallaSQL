@@ -2,11 +2,13 @@
 
 use std::error::Error;
 
-use crate::algebra::iu::IURef;
-use crate::parser::ast::Query;
 use imlab_core::types::bool::Bool;
 use imlab_core::types::value::Value;
 use imlab_core::types::{Tag, Type};
+
+use crate::algebra::iu::IURef;
+use crate::codegen::Codegen;
+use crate::parser::ast::Query;
 
 /// Represents any SQL expression that can be evaluated.
 ///
@@ -50,6 +52,13 @@ impl Expression {
 
     pub fn unexpr(op: UnaryOperator, expr: Expression) -> Self {
         Self::UnaryExpr(Box::new(UnaryExpression { op, expr }))
+    }
+}
+
+impl Expression {
+    /// Generates code that reflects the expression tree.
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
     }
 }
 
@@ -156,6 +165,7 @@ impl BinaryExpression {
         }))
     }
 
+    #[allow(clippy::match_single_binding)]
     pub fn invert(&mut self) {
         // Change operators if not commutative (e.g >)
         match self.op {

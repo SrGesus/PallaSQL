@@ -87,7 +87,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 }
 
 fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
-    let ast = match Parser::default().parse(&input) {
+    let ast = match Parser.parse(input) {
         Ok(ast) => ast,
         Err(err) => {
             eprintln!(
@@ -156,9 +156,7 @@ struct StatementTerminator;
 
 impl Validator for StatementTerminator {
     fn validate(&self, stmts: &str) -> ValidationResult {
-        if stmts.is_empty() {
-            ValidationResult::Complete
-        } else if stmts.trim_end().ends_with(";") {
+        if stmts.is_empty() || stmts.trim_end().ends_with(";") {
             ValidationResult::Complete
         } else {
             ValidationResult::Incomplete

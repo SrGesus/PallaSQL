@@ -1,8 +1,11 @@
 //! Select operator for filtering rows based on predicates.
 
+use std::error::Error;
 use std::ptr::NonNull;
 
 use crate::algebra::Op;
+use crate::algebra::iu::IURef;
+use crate::codegen::Codegen;
 use crate::parser::expr::Expression;
 
 /// Selection operator that filters tuples based on a predicate.
@@ -27,8 +30,25 @@ impl Select {
     }
 }
 
-impl Into<Box<Op>> for Select {
-    fn into(self) -> Box<Op> {
-        Op::Select(self).boxed()
+impl From<Select> for Box<Op> {
+    fn from(value: Select) -> Self {
+        Op::Select(value).boxed()
+    }
+}
+
+impl Select {
+    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        // todo: for each child call set_parent using op
+        //       then prepare the children passing their own Box
+
+        todo!()
+    }
+
+    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
+        todo!()
     }
 }

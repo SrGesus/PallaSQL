@@ -1,8 +1,8 @@
 //! Join operator for combining data from two input streams.
 
-use std::ptr::NonNull;
+use std::{error::Error, ptr::NonNull};
 
-use crate::algebra::{Op, iu::IURef};
+use crate::{algebra::{Op, iu::IURef}, codegen::Codegen};
 
 /// Join operator that combines tuples from two child operators.
 #[derive(Debug)]
@@ -36,7 +36,7 @@ impl Join {
                 .ius()
                 .iter()
                 .chain(right_child.ius())
-                .map(|i| i.clone())
+                .cloned()
                 .collect(),
             left_child: Some(left_child),
             right_child: Some(right_child),
@@ -49,10 +49,25 @@ impl Join {
     //     let old_right = std::mem::replace(&mut self.right_child, old_left);
     //     self.left_child = old_right;
     // }
+
+    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        // todo: for each child call set_parent using op
+        //       then prepare the children passing their own Box
+
+        todo!()
+    }
+
+    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
 }
 
-impl Into<Box<Op>> for Join {
-    fn into(self) -> Box<Op> {
-        Op::Join(self).boxed()
+impl From<Join> for Box<Op> {
+    fn from(value: Join) -> Self {
+        Op::Join(value).boxed()
     }
 }

@@ -9,7 +9,7 @@ pub mod print;
 pub mod scan;
 pub mod select;
 
-use std::ptr::NonNull;
+use std::{error::Error, ptr::NonNull};
 
 pub mod prelude {
     pub use crate::algebra::iu::IURef;
@@ -20,6 +20,7 @@ pub mod prelude {
 }
 
 use prelude::*;
+use crate::codegen::Codegen;
 
 /// Enumeration of all relational algebra operators.
 #[derive(Debug)]
@@ -36,9 +37,10 @@ pub enum Op {
 
 impl Op {
     pub fn boxed(self) -> Box<Self> {
-        let mut op = Box::new(self);
-        op.update_children();
-        op
+        // let mut op = Box::new(self);
+        // op.update_children();
+        // op
+        Box::new(self)
     }
 
     pub fn set_parent(&mut self, parent: NonNull<Op>) {
@@ -48,6 +50,10 @@ impl Op {
             Op::Select(select) => select.parent = Some(parent),
             Op::TableScan(table_scan) => table_scan.parent = Some(parent),
         }
+    }
+
+    pub fn as_non_null(self: &mut Box<Self>) -> NonNull<Op> {
+        NonNull::from_mut(Box::as_mut(self))
     }
 
     pub fn update_children(self: &mut Box<Self>) {
@@ -72,6 +78,21 @@ impl Op {
             Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
         }
+    }
+
+    /// Prepares the operator for execution. `op` is the operator itself.
+    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    /// Generates code to produce tuples.
+    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    /// Generates code to consume tuples from a child operator.
+    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
+        todo!()
     }
 }
 

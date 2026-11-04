@@ -1,15 +1,19 @@
 //! Print operator for outputting query results.
 
+use std::error::Error;
 use std::ptr::NonNull;
 
 use crate::algebra::Op;
 use crate::algebra::iu::IURef;
+use crate::codegen::Codegen;
 use crate::semana::scope::IUMap;
 
 /// Print operator that outputs query results.
 ///
 /// Serves as the root operator in our query tree, receiving the final result
-/// tuples and formatting them for display.
+/// tuples and formatting them for display: the first line contains the names of
+/// the output columns, followed by one line per tuple with the values separated
+/// by `, `, e.g., `1, foo, 12.34`.
 #[derive(Debug)]
 pub struct Print {
     /// Reference to parent operator
@@ -33,10 +37,41 @@ impl Print {
             iurefs,
         }
     }
+
+    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        // todo: for each child call set_parent using op
+        //       then prepare the children passing their own Box
+
+        todo!()
+    }
+
+    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    fn parent(&self) -> &Box<Op> {
+        todo!()
+    }
+
+    fn set_parent(&self, parent: &Box<Op>) {
+        todo!()
+    }
+
+    fn child(&self, child: &Box<Op>) -> Box<Op> {
+        todo!()
+    }
+
+    fn replace_child(&self, child: &Box<Op>, new: Box<Op>) {
+        todo!()
+    }
 }
 
-impl Into<Box<Op>> for Print {
-    fn into(self) -> Box<Op> {
-        Op::Print(self).boxed()
+impl From<Print> for Box<Op> {
+    fn from(value: Print) -> Self {
+        Op::Print(value).boxed()
     }
 }

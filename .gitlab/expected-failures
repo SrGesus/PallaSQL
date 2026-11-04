@@ -7,3 +7,4 @@ imlab parser::tests::parse_copy_stmt
 imlab semana::tests::semana_analyze
 imlab parser::tests::parse_select_stmt
 imlab semana::tests::semana_select
+imlab statement::select::tests::select_query

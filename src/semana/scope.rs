@@ -76,7 +76,7 @@ impl Scope {
             // Check table in c.table
             match self
                 .get(&c.table)
-                .and_then(|cs| Some(cs.iter().find(|iumap| iumap.alias == c.column)))
+                .map(|cs| cs.iter().find(|iumap| iumap.alias == c.column))
             {
                 // Table found and column found
                 Some(Some(iumap)) => Ok(iumap.iu.clone()),

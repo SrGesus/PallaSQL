@@ -11,6 +11,7 @@ extern crate core;
 
 use std::error::Error;
 use std::io::Read as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::time::{Duration, Instant};
 
 use imlab::push_row;
@@ -79,71 +80,65 @@ impl TPCC {
         Ok(())
     }
 
-    fn read_file(path: &str, res: usize) -> Result<String, Box<dyn Error>> {
+    fn read_file(path: &str) -> Result<String, Box<dyn Error>> {
         let mut file = std::fs::File::open(path)?;
 
-        let mut buf = Vec::with_capacity(res);
+        let mut buf = Vec::with_capacity(file.metadata()?.size() as usize);
         file.read_to_end(&mut buf).unwrap();
         Ok(unsafe { String::from_utf8_unchecked(buf) })
     }
 
-    fn load_table(table: &mut Table, path: &str, res: usize) -> Result<(), Box<dyn Error>> {
-        // use std::time::Instant;
-        // let now = Instant::now();
-
-        let contents = TPCC::read_file(path, res)?;
+    fn load_table(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
+        let contents = TPCC::read_file(path)?;
 
         table.push_rows(contents.lines().map(|line| line.mem_split('|')));
-
-        // let elapsed = now.elapsed();
-        // println!("{} | {:.2?}", table.id, elapsed);
 
         Ok(())
     }
 
     /// Loads customer table data from customer.tbl file.
     fn load_customer(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 83_020_400)
+        TPCC::load_table(table, path)
     }
 
     /// Loads district table data from district.tbl file.
     fn load_district(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 4_834)
+        TPCC::load_table(table, path)
     }
 
     /// Loads history table data from history.tbl file.
     fn load_history(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 6_125_211)
+        TPCC::load_table(table, path)
     }
 
     /// Loads item table data from item.tbl file.
     fn load_item(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 7_412_275)
+        TPCC::load_table(table, path)
     }
 
     /// Loads neworder table data from neworder.tbl file.
     fn load_neworder(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 409_500)
+        TPCC::load_table(table, path)
     }
 
     /// Loads order table data from order.tbl file.
     fn load_order(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 3_439_898)
+        TPCC::load_table(table, path)
     }
 
     /// Loads orderline table data from orderline.tbl file.
     fn load_orderline(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 77_902_465)
+        TPCC::load_table(table, path)
     }
 
     /// Loads stock table data from stock.tbl file.
     fn load_stock(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 151_935_016)
+        TPCC::load_table(table, path)
     }
 
     /// Loads warehouse table data from warehouse.tbl file.
     fn load_warehouse(table: &mut Table, path: &str) -> Result<(), Box<dyn Error>> {
-        TPCC::load_table(table, path, 439)
+        TPCC::load_table(table, path)
     }
 
     /// Generates and executes a random New Order transaction.
@@ -264,9 +259,21 @@ impl TPCC {
             let table_stock = db.get_table_mut("stock").unwrap();
             let stock = table_stock.pk.get((&supware[i], &itemid[i])).unwrap();
 
-            let mut s_quantity: Numeric = *table_stock.get("s_quantity").unwrap().as_Numeric().get(stock);
-            let s_remote_cnt: Numeric = *table_stock.get("s_remote_cnt").unwrap().as_Numeric().get(stock);
-            let s_order_cnt: Numeric = *table_stock.get("s_order_cnt").unwrap().as_Numeric().get(stock);
+            let mut s_quantity: Numeric = *table_stock
+                .get("s_quantity")
+                .unwrap()
+                .as_Numeric()
+                .get(stock);
+            let s_remote_cnt: Numeric = *table_stock
+                .get("s_remote_cnt")
+                .unwrap()
+                .as_Numeric()
+                .get(stock);
+            let s_order_cnt: Numeric = *table_stock
+                .get("s_order_cnt")
+                .unwrap()
+                .as_Numeric()
+                .get(stock);
             let col = format!("s_dist_{:02}", Into::<i32>::into(d_id));
             let s_dist = table_stock.get(&col).unwrap().as_Text().get(stock).clone();
 
@@ -315,7 +322,10 @@ impl TPCC {
 
             // insert into orderline values (o_id,d_id,w_id,index+1,itemid[index],supware[index],0,qty[index],ol_amount,s_dist);
             let table_ol = db.get_table_mut("orderline").unwrap();
-            table_ol.pk.insert((&w_id, &d_id, &o_id, &Integer::new(i as i32 + 1)), table_ol.count());
+            table_ol.pk.insert(
+                (&w_id, &d_id, &o_id, &Integer::new(i as i32 + 1)),
+                table_ol.count(),
+            );
             push_row!(table_ol, Integer: o_id, Integer: d_id, Integer: w_id, Integer: Integer::new(i as i32 + 1), Integer: itemid[i], Integer: supware[i], Timestamp: Timestamp::new(0), Numeric: qtyi, Numeric: ol_amount, Text: s_dist);
         }
         Ok(())
@@ -411,18 +421,30 @@ mod tests {
 
         let table_no = db.get_table("neworder").unwrap();
         // look up [no_o_id = 2101, no_d_id = 1, no_w_id = 4] in neworder
-        let row_id = table_no.pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(2101))).unwrap();
+        let row_id = table_no
+            .pk
+            .get((&Integer::new(4), &Integer::new(1), &Integer::new(2101)))
+            .unwrap();
         assert_eq!(0, row_id);
 
         // assert that o_ol_cnt = 14 for [o_id = 2101, o_d_id = 1, o_w_id = 4] in order
         let table_order = db.get_table("order").unwrap();
-        let row_id = table_order.pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(2101))).unwrap();
-        let cnt: Numeric = *table_order.get("o_ol_cnt").unwrap().as_Numeric().get(row_id);
+        let row_id = table_order
+            .pk
+            .get((&Integer::new(4), &Integer::new(1), &Integer::new(2101)))
+            .unwrap();
+        let cnt: Numeric = *table_order
+            .get("o_ol_cnt")
+            .unwrap()
+            .as_Numeric()
+            .get(row_id);
         // Numeric is scale 0 so can be directly parsed
         assert_eq!(Numeric::new(14), cnt);
 
         // assert that [no_o_id = 3001, no_d_id = 1, no_w_id = 4] is not in neworder yet
-        let row_id = table_no.pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)));
+        let row_id = table_no
+            .pk
+            .get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)));
         assert_eq!(None, row_id);
     }
 
@@ -494,10 +516,18 @@ mod tests {
         // look up the inserted tuples and assert that ol_quantity is correct
         for row in vals.iter() {
             let ol_number = Integer::new(row[3].parse().unwrap());
-            let row_id = table_ol.get("ol_number").unwrap().as_Integer().scan_eq(&ol_number)
+            let row_id = table_ol
+                .get("ol_number")
+                .unwrap()
+                .as_Integer()
+                .scan_eq(&ol_number)
                 .next()
                 .unwrap();
-            let ol_quantity = *table_ol.get("ol_quantity").unwrap().as_Numeric().get(row_id);
+            let ol_quantity = *table_ol
+                .get("ol_quantity")
+                .unwrap()
+                .as_Numeric()
+                .get(row_id);
             // Numeric is scale 0 so can be directly parsed
             assert_eq!(Numeric::new(row[7].parse().unwrap()), ol_quantity);
         }
@@ -561,31 +591,33 @@ mod tests {
 
         // assert that d_next_o_id = 3002 for [d_id = 1, d_w_id = 4] in district
         let table_district = db.get_table("district").unwrap();
-        let d = table_district.pk.get((&Integer::new(4), &Integer::new(1))).unwrap();
+        let d = table_district
+            .pk
+            .get((&Integer::new(4), &Integer::new(1)))
+            .unwrap();
         assert_eq!(
             Integer::new(3002),
-            *table_district.get("d_next_o_id").unwrap().as_Integer().get(d)
+            *table_district
+                .get("d_next_o_id")
+                .unwrap()
+                .as_Integer()
+                .get(d)
         );
 
         // look up [no_o_id = 3001, no_d_id = 1, no_w_id = 4] in neworder
         assert!(
             db.get_table("neworder")
-                .unwrap().pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)))
+                .unwrap()
+                .pk
+                .get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)))
                 .is_some()
         );
 
         // assert that o_ol_cnt = 4 and o_all_local = 0 for [o_id = 3001, o_d_id = 1, o_w_id = 4] in order
         let table_order = db.get_table("order").unwrap();
-        let o = table_order.pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)))
-            // .rowid_where(
-            //     [
-            //         ("o_id", Filter::Eq(&Integer::new(3001))),
-            //         ("o_d_id", Filter::Eq(&Integer::new(1))),
-            //         ("o_w_id", Filter::Eq(&Integer::new(4))),
-            //     ]
-            //     .into_iter(),
-            // )
-            // .next()
+        let o = table_order
+            .pk
+            .get((&Integer::new(4), &Integer::new(1), &Integer::new(3001)))
             .unwrap();
         assert_eq!(
             Numeric::new(4),
@@ -612,17 +644,14 @@ mod tests {
             ]
             .into_iter(),
         ) {
-            let ol = table_ol.pk.get((&Integer::new(4), &Integer::new(1), &Integer::new(3001), &Integer::new(ol_number)))
-                // .rowid_where(
-                //     [
-                //         ("ol_o_id", Filter::Eq(&Integer::new(3001))),
-                //         ("ol_d_id", Filter::Eq(&Integer::new(1))),
-                //         ("ol_w_id", Filter::Eq(&Integer::new(4))),
-                //         ("ol_number", Filter::Eq(&Integer::new(ol_number))),
-                //     ]
-                //     .into_iter(),
-                // )
-                // .next()
+            let ol = table_ol
+                .pk
+                .get((
+                    &Integer::new(4),
+                    &Integer::new(1),
+                    &Integer::new(3001),
+                    &Integer::new(ol_number),
+                ))
                 .unwrap();
             assert_eq!(
                 Numeric::new(ol_quantity),
@@ -647,19 +676,17 @@ mod tests {
         for (s_w_id, s_i_id, s_quantity) in
             [(2, 2000, 58), (3, 4000, 22), (4, 6000, 56), (1, 8000, 5)]
         {
-            let stock = table_stock.pk.get((&Integer::new(s_w_id), &Integer::new(s_i_id)))
-                // .rowid_where(
-                //     [
-                //         ("s_w_id", Filter::Eq(&Integer::new(s_w_id))),
-                //         ("s_i_id", Filter::Eq(&Integer::new(s_i_id))),
-                //     ]
-                //     .into_iter(),
-                // )
-                // .next()
+            let stock = table_stock
+                .pk
+                .get((&Integer::new(s_w_id), &Integer::new(s_i_id)))
                 .unwrap();
             assert_eq!(
                 Numeric::new(s_quantity),
-                *table_stock.get("s_quantity").unwrap().as_Numeric().get(stock)
+                *table_stock
+                    .get("s_quantity")
+                    .unwrap()
+                    .as_Numeric()
+                    .get(stock)
             );
         }
     }

@@ -35,6 +35,7 @@ reedline = "0.52.1"
 crossterm = "0.29.0"
 memchr = "2.8.3"
 imlab-core = { path = "core" }
+dlopen2 = "0.9.0"
 # hotpath = "0.28"
 
 # [features]

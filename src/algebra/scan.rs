@@ -1,11 +1,13 @@
 //! TableScan operator for reading base table data.
 
+use std::error::Error;
 use std::ptr::NonNull;
 
 use imlab_core::storage::Table;
 
 use crate::algebra::Op;
 use crate::algebra::iu::IURef;
+use crate::codegen::Codegen;
 
 /// Table scan operator that reads data from base tables.
 ///
@@ -37,8 +39,24 @@ impl TableScan {
     }
 }
 
-impl Into<Box<Op>> for TableScan {
-    fn into(self) -> Box<Op> {
-        Op::TableScan(self).boxed()
+impl From<TableScan> for Box<Op> {
+    fn from(value: TableScan) -> Self {
+        Op::TableScan(value).boxed()
+    }
+}
+impl TableScan {
+    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        // todo: for each child call set_parent using op
+        //       then prepare the children passing their own Box
+
+        todo!()
+    }
+
+    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        todo!()
+    }
+
+    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
+        todo!()
     }
 }

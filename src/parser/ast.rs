@@ -60,7 +60,7 @@ pub struct Column {
     pub id: String,
     /// Type of the column
     pub r#type: Type,
-    ///
+    /// This column has PRIMARY KEY constraint
     pub primary_key: bool,
     /// Whether Column is nullable
     pub nullable: bool,
