@@ -68,15 +68,17 @@ impl Table {
     }
 
     fn update_pk(&mut self, start_row_id: usize) {
-        self.pk.reserve(self.count() - start_row_id);
+        if self.pk.keys().is_empty() {return;}
+        let count = self.count();
+
+        self.pk.reserve(count - start_row_id);
 
         self.pk.insert_columns(
-            &mut self
-                .cols
+            &mut self.pk.keys()
                 .iter()
-                .map(|c| c.iter_bytes(start_row_id..self.count()))
+                .map(|k| self.cols.iter().find(move |c| c.id() == k).unwrap().iter_bytes(start_row_id..count))
                 .collect::<Vec<_>>(),
-            start_row_id..self.count(),
+            start_row_id..count,
         );
     }
 
@@ -121,5 +123,40 @@ impl Table {
     /// Get mutable column view by id
     pub fn get_mut(&mut self, id: &str) -> Option<&mut Column<SEGMENT_SIZE>> {
         self.cols.iter_mut().find(|c| c.id() == id)
+    }
+}
+
+
+
+/// REMEMBER TO UPDATE INDEXES
+#[macro_export]
+macro_rules! push_row {
+    ($table:expr, $($ty:ident : $val:expr),+ $(,)?) => {{
+        let mut __i: usize = 0;
+        $(
+            $crate::storage::__push_row::$ty(&mut $table.cols[__i]).push(std::iter::once($val));
+            __i += 1;
+        )+
+    }};
+}
+
+pub mod __push_row {
+    use crate::storage::{Column, ColumnGen};
+    use crate::types::prelude::*;
+
+    pub fn Bool<const LEN: usize>(col: &mut Column<LEN>) -> &mut ColumnGen<LEN, Bool> {
+        col.as_Bool_mut()
+    }
+    pub fn Integer<const LEN: usize>(col: &mut Column<LEN>) -> &mut ColumnGen<LEN, Integer> {
+        col.as_Integer_mut()
+    }
+    pub fn Numeric<const LEN: usize>(col: &mut Column<LEN>) -> &mut ColumnGen<LEN, Numeric> {
+        col.as_Numeric_mut()
+    }
+    pub fn Text<const LEN: usize>(col: &mut Column<LEN>) -> &mut ColumnGen<LEN, Text> {
+        col.as_Text_mut()
+    }
+    pub fn Timestamp<const LEN: usize>(col: &mut Column<LEN>) -> &mut ColumnGen<LEN, Timestamp> {
+        col.as_Timestamp_mut()
     }
 }

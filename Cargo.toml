@@ -15,9 +15,9 @@ rustc-hash = "2.1.3"
 cfgrammar = "0.15"
 lrlex = "0.15"
 
-# [[bin]]
-# name = "tpcc"
-# path = "bin/tpcc.rs"
+[[bin]]
+name = "tpcc"
+path = "bin/tpcc.rs"
 
 [[bin]]
 name = "sql"
@@ -34,8 +34,8 @@ lrpar = "0.15"
 reedline = "0.52.1"
 crossterm = "0.29.0"
 memchr = "2.8.3"
-hotpath = "0.28"
 imlab-core = { path = "core" }
+# hotpath = "0.28"
 
 # [features]
 # hotpath = ["hotpath/hotpath"]

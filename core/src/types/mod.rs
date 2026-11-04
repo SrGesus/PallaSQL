@@ -4,7 +4,7 @@
 //! integers, strings, decimals, and timestamps. All types support parsing from strings
 //! and display formatting.
 
-use std::{error::Error, hash::Hash, ptr::slice_from_raw_parts};
+use std::{error::Error, fmt::Debug, hash::Hash, ptr::slice_from_raw_parts};
 
 /// Asserts that a value is written as the expected string, used by the tests of all types.
 /// Defined before the submodules so that their tests can use it.
@@ -58,7 +58,7 @@ pub enum Tag {
     VarChar,
 }
 
-pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd {
+pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd + Debug {
     /// Parses a string into the Type
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>>;
 
@@ -114,7 +114,7 @@ impl<T2: TypeTrait> ToType for &T2 {
         // Assume
         // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
         // std::mem::forget(self); // Stop value from being dropped
-        unsafe { &*(&self as *const Self as *const T) }.clone()
+        unsafe { &*(self as *const T2 as *const T) }.clone()
     }
 }
 
@@ -123,7 +123,7 @@ impl<T2: TypeTrait> ToType for &mut T2 {
         // Assume
         // let new = unsafe { std::ptr::read(self as *const T2 as *const T) };
         // std::mem::forget(self); // Stop value from being dropped
-        unsafe { &*(&self as *const Self as *const T) }.clone()
+        unsafe { &*(self as *const T2 as *const T) }.clone()
     }
 }
 

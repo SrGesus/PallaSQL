@@ -14,7 +14,7 @@ pub struct Integer {
 
 impl Integer {
     /// Creates a new Integer from an i32 value.
-    pub fn new(value: i32) -> Self {
+    pub const fn new(value: i32) -> Self {
         Self { value }
     }
 }

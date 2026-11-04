@@ -17,20 +17,20 @@ fn main() {
         .build()
         .unwrap();
 
-    // Make sure core is compiled into the .rlib file
-    let target_dir = format!("{}/core", std::env::var("OUT_DIR").unwrap());
-    let status = Command::new("cargo")
-        .args([
-            "build",
-            "--release",
-            "-p",
-            "imlab-core",
-            "--target-dir",
-            &target_dir,
-        ])
-        .status()
-        .unwrap_or_else(|e| panic!("failed to spawn `cargo build -p imlab-core`: {e}"));
-    if !status.success() {
-        panic!("`cargo build -p imlab-core` failed with {status}");
-    }
+    // // Make sure core is compiled into the .rlib file
+    // let target_dir = format!("{}/core", std::env::var("OUT_DIR").unwrap());
+    // let status = Command::new("cargo")
+    //     .args([
+    //         "build",
+    //         "--release",
+    //         "-p",
+    //         "imlab-core",
+    //         "--target-dir",
+    //         &target_dir,
+    //     ])
+    //     .status()
+    //     .unwrap_or_else(|e| panic!("failed to spawn `cargo build -p imlab-core`: {e}"));
+    // if !status.success() {
+    //     panic!("`cargo build -p imlab-core` failed with {status}");
+    // }
 }

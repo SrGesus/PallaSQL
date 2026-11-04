@@ -212,6 +212,14 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
                 .overwrite(row_id % LEN, val)
         };
     }
+
+    pub fn seek_eq<'a>(&'a self, val: &'a T, rows: impl Iterator<Item = usize> + 'a) -> impl Iterator<Item = usize> + 'a {
+        rows.filter(move |row_id| self.get(*row_id) == val)
+    }
+
+    pub fn scan_eq(&self, val: &T) -> impl Iterator<Item = usize> {
+        self.iter().enumerate().filter_map(move |(idx, v)| if val == v { Some(idx)} else { None})
+    }
 }
 
 impl<const LEN: usize, T: TypeTrait> Drop for ColumnGen<LEN, T> {
@@ -278,6 +286,36 @@ impl<const LEN: usize> Column<LEN> {
         }
     }
     pub fn as_Timestamp(&self) -> &ColumnGen<LEN, Timestamp> {
+        match self {
+            Column::Timestamp(col) => col,
+            _ => unreachable!(),
+        }
+    }
+    pub fn as_Bool_mut(&mut self) -> &mut ColumnGen<LEN, Bool> {
+        match self {
+            Column::Bool(col) => col,
+            _ => unreachable!(),
+        }
+    }
+    pub fn as_Integer_mut(&mut self) -> &mut ColumnGen<LEN, Integer> {
+        match self {
+            Column::Integer(col) => col,
+            _ => unreachable!(),
+        }
+    }
+    pub fn as_Numeric_mut(&mut self) -> &mut ColumnGen<LEN, Numeric> {
+        match self {
+            Column::Numeric(col) => col,
+            _ => unreachable!(),
+        }
+    }
+    pub fn as_Text_mut(&mut self) -> &mut ColumnGen<LEN, Text> {
+        match self {
+            Column::Text(col) => col,
+            _ => unreachable!(),
+        }
+    }
+    pub fn as_Timestamp_mut(&mut self) -> &mut ColumnGen<LEN, Timestamp> {
         match self {
             Column::Timestamp(col) => col,
             _ => unreachable!(),
