@@ -1,17 +1,17 @@
 //! Simple hash index implementation that only works when each key is unique.
 
-// Significantly faster, it being non-cryptograph is not a problem
-use rustc_hash::FxHashMap;
+use std::collections::HashMap;
 
 // Keeps small (<16B) keys inlined
-use smallvec::SmallVec;
+use crate::utils::smallbox::SmallBox;
 
 use crate::types::TypeTrait;
+use crate::utils::fx_hash::FxBuildHasher;
 
 #[derive(Debug, Clone, Hash, Eq, PartialEq, PartialOrd, Ord)]
 #[repr(transparent)]
 pub struct HashKey {
-    v: SmallVec<[u8; 16]>,
+    v: SmallBox,
 }
 
 impl HashKey {
@@ -62,14 +62,14 @@ impl_hashkey_from_tuple! {
 #[derive(Debug, Clone)]
 pub struct UniqueHashIndex {
     pub keys: Vec<String>,
-    rowids: FxHashMap<HashKey, usize>,
+    rowids: HashMap<HashKey, usize, FxBuildHasher>,
 }
 
 impl UniqueHashIndex {
     pub fn new(keys: Vec<String>) -> Self {
         Self {
             keys,
-            rowids: FxHashMap::default(),
+            rowids: HashMap::default(),
         }
     }
 

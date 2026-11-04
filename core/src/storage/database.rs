@@ -1,16 +1,14 @@
 //! Keeps track and manages the tables.
 
-use std::error::Error;
+use std::{collections::HashMap, error::Error};
 
-use rustc_hash::FxHashMap;
-
-use crate::storage::table::Table;
+use crate::{storage::table::Table, utils::fx_hash::FxBuildHasher};
 
 #[derive(Default)]
 #[repr(C)]
 pub struct Database {
     /// Map of table names to their corresponding Table structure
-    pub tables: FxHashMap<String, Table>,
+    pub tables: HashMap<String, Table, FxBuildHasher>,
 }
 
 impl Database {
