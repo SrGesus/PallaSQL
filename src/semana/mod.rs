@@ -11,11 +11,12 @@
 
 use std::error::Error;
 use std::iter::zip;
+use std::path::{Path, PathBuf};
 
 use imlab_core::storage;
-use imlab_core::storage::{Database, Column};
-use imlab_core::types::{Type, numeric};
+use imlab_core::storage::{Column, Database};
 use imlab_core::types::value::Value;
+use imlab_core::types::{Type, numeric};
 
 use crate::algebra::Op;
 use crate::algebra::join::{Join, JoinType};
@@ -28,8 +29,9 @@ use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
 use crate::statement::copy::CopyStatement;
 use crate::statement::create::CreateStatement;
-use crate::statement::select::SelectStatement;
 use crate::statement::describe::DescribeStatement;
+use crate::statement::exec::ExecStatement;
+use crate::statement::select::SelectStatement;
 
 pub mod scope;
 
@@ -57,7 +59,28 @@ impl SemanticAnalysis<'_> {
             ast::Statement::CopyTable(stmt) => Box::from(self.analyze_copy_stmt(stmt)?),
             ast::Statement::Select(stmt) => Box::from(self.analyze_select_stmt(stmt)?),
             ast::Statement::Describe(stmt) => Box::from(self.analyze_describe_stmt(stmt)?),
+            ast::Statement::Exec(stmt) => Box::from(self.analyze_exec_stmt(stmt)?),
         })
+    }
+
+    fn analyze_exec_stmt(&self, path: String) -> Result<ExecStatement, Box<dyn Error>> {
+        if path.ends_with(".rs") {
+            if !Path::new(&path).exists() {
+                Err(format!("Query source file \"{}\" does not exist.", path))?;
+            }
+            Ok(ExecStatement::SourceRust(path))
+        } else if path.ends_with(".so") {
+            if !Path::new(&path).exists() {
+                Err(format!("Compiled query file \"{}\" does not exist.", path))?;
+            }
+
+            Ok(ExecStatement::SharedLibrary(path))
+        } else {
+            Err(format!(
+                "Unrecognized file format for execution: \"{}\"",
+                path
+            ))?
+        }
     }
 
     /// Analyzes a DESCRIBE statement AST node.
@@ -70,9 +93,7 @@ impl SemanticAnalysis<'_> {
         Ok(match stmt {
             ast::Describe::Tables => DescribeStatement::Tables,
             ast::Describe::Table(table) => {
-                if self.db.get_table(&table).is_none() {
-                    Err(format!("Table {} does not exist.", table))?;
-                }
+                self.db.get_table(&table)?;
 
                 DescribeStatement::Table(table)
             }
@@ -86,9 +107,7 @@ impl SemanticAnalysis<'_> {
     /// - Table name exists
     /// - File exists
     fn analyze_copy_stmt(&self, stmt: ast::CopyTable) -> Result<CopyStatement, Box<dyn Error>> {
-        if self.db.get_table(&stmt.table).is_none() {
-            Err(format!("Table {} does not exist.", stmt.table))?;
-        }
+        self.db.get_table(&stmt.table)?;
 
         if let Err(err) = std::fs::File::open(&stmt.file) {
             Err(format!("File {} fails to open:\n{}", stmt.file, err))?;
@@ -114,7 +133,7 @@ impl SemanticAnalysis<'_> {
         &self,
         mut stmt: ast::CreateTable,
     ) -> Result<CreateStatement, Box<dyn Error>> {
-        if self.db.get_table(&stmt.table.id).is_some() {
+        if self.db.get_table(&stmt.table.id).is_ok() {
             Err(format!("Table {} already exists.", stmt.table.id))?;
         }
 
@@ -202,9 +221,7 @@ impl SemanticAnalysis<'_> {
         for (from, alias) in from {
             let op = match from {
                 ast::QueryFrom::Table(table) => {
-                    let Some(table) = self.db.get_table(&table) else {
-                        Err(format!("Table {} does not exist.", table))?
-                    };
+                    let table = self.db.get_table(&table)?;
 
                     let scan = TableScan::new(table);
 
@@ -543,7 +560,7 @@ mod tests {
         analyze(&db, "copy foo from 'foo.tbl';").unwrap_err();
 
         run(&mut db, "create table foo (a integer not null);");
-        assert!(db.get_table("foo").is_some());
+        assert!(db.get_table("foo").is_ok());
         // tables must not be created twice
         analyze(&db, "create table foo (a integer not null);").unwrap_err();
 

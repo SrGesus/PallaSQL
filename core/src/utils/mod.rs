@@ -12,7 +12,7 @@ macro_rules! debug_unreachable {
         if cfg!(debug_assertions) {
             panic!($e);
         } else {
-            unsafe { unreachable_unchecked() };
+            unsafe { std::hint::unreachable_unchecked() }
         }
     };
 }

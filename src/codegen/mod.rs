@@ -2,8 +2,30 @@
 
 use std::error::Error;
 
+use dlopen2::wrapper::WrapperApi;
+use imlab_core::storage::Database;
+
+/// .rlib file in bytes
+// const CORE_LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib"));
+
 /// Type alias for the main function of generated query code. Change as you like.
-type MainFunction = fn() -> Result<usize, Box<dyn Error>>;
+type MainFunction = fn(db: &Database) -> Result<Vec<Vec<String>>, Box<dyn Error>>;
+
+#[derive(WrapperApi)]
+pub struct Api {
+    execute: fn(db: &Database) -> Result<Vec<Vec<String>>, Box<dyn Error>>,
+}
+
+const PRELUDE: &'static str = "\
+//! This file is auto-generated query code to be compiled and executed by the imlab26 MMDB
+
+extern crate imlab_core;
+
+use imlab_core::types::prelude::*;
+use imlab_core::types::{Type, TypeTrait};
+use imlab_core::storage::Database;
+
+";
 
 /// Code generator that builds executable Rust code from relational algebra trees.
 ///
@@ -13,6 +35,7 @@ type MainFunction = fn() -> Result<usize, Box<dyn Error>>;
 #[derive(Default)]
 pub struct Codegen {
     // TODO: Fields to store generated code fragments
+    pub frags: Vec<String>
 }
 
 impl Codegen {

@@ -9,8 +9,10 @@ use std::time::Duration;
 use std::{error::Error, time::Instant};
 
 use crossterm::style::Stylize;
+
 use imlab::parser::Parser;
 use imlab::semana::SemanticAnalysis;
+use imlab::storage::Database;
 
 /// Main entry point for the SQL REPL.
 ///
@@ -145,7 +147,6 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
     }
 }
 
-use imlab::storage::Database;
 use reedline::{
     FileBackedHistory, Prompt, PromptHistorySearchStatus, Reedline, Signal, ValidationResult,
     Validator,

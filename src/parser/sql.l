@@ -18,6 +18,7 @@
 (?i:copy) "COPY"
 (?i:select) "SELECT"
 (?i:describe) "DESCRIBE"
+(?i:exec) "EXEC"
 
 (?i:table) "TABLE"
 (?i:tables) "TABLES"

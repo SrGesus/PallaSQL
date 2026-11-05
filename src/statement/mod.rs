@@ -15,6 +15,7 @@ pub mod copy;
 pub mod create;
 pub mod describe;
 pub mod select;
+pub mod exec;
 
 use std::error::Error;
 use std::io::Write;

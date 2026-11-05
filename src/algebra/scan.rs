@@ -45,9 +45,12 @@ impl From<TableScan> for Box<Op> {
     }
 }
 impl TableScan {
-    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
         // todo: for each child call set_parent using op
         //       then prepare the children passing their own Box
+
+
+        // TODO save required_ius
 
         todo!()
     }

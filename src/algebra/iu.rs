@@ -67,6 +67,10 @@ impl IURef {
     pub(super) fn new(name: String, r#type: Type) -> Self {
         Self(Rc::new(IU { name, r#type }))
     }
+
+    pub fn as_var(&self) -> String {
+        format!("var_{}_{:p}", self.0.name, self.0)
+    }
 }
 
 impl Eq for IURef {}

@@ -50,11 +50,18 @@ impl Join {
     //     self.left_child = old_right;
     // }
 
-    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
-        // todo: for each child call set_parent using op
-        //       then prepare the children passing their own Box
+    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        let left_child = self.left_child.as_mut().unwrap();
+        let right_child = self.right_child.as_mut().unwrap();
 
-        todo!()
+        left_child.set_parent(op);
+        right_child.set_parent(op);
+
+        // TODO required_ius are required_ius + join condition
+
+        left_child.prepare(required_ius)?;
+        right_child.prepare(required_ius)?;
+        Ok(())
     }
 
     fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {

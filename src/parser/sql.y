@@ -7,7 +7,6 @@
 
 %%
 
-
 StatementList -> Result<AST, Box<dyn Error>>:
   Statement ';' StatementList { let mut ast = $3?; ast.statements.insert(0, $1?); Ok(ast) }
   | %empty { Ok(AST { statements: vec![] }) }
@@ -29,6 +28,12 @@ Statement -> Result<Statement, Box<dyn Error>>:
     }
   | Describe { Ok(Statement::Describe($1?)) }
   | Query { Ok(Statement::Select($1?)) }
+  | Exec { Ok(Statement::Exec($1?)) }
+  ;
+
+Exec -> Result<String, Box<dyn Error>>:
+  'EXEC' StringLiteral { $2 }
+  | 'EXEC' Identifier { $2 }
   ;
 
 Describe -> Result<Describe, Box<dyn Error>>:

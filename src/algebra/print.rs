@@ -38,35 +38,42 @@ impl Print {
         }
     }
 
-    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
-        // todo: for each child call set_parent using op
-        //       then prepare the children passing their own Box
+    pub fn prepare(&mut self, op: NonNull<Op>, _: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        let child = self.child.as_mut().unwrap();
 
-        todo!()
+        child.set_parent(op);
+
+        child.prepare(&self.iurefs)?;
+        Ok(())
     }
 
     fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+        if self.names.is_empty() {
+            Err("Attempt to print but no columns to print")?;
+        }
+
+        codegen.frags.push(format!(
+            "let mut columns = vec![vec![\"{}\"]];",
+            self.names.join("\", \"")
+        ));
+
+        // self.child.as_ref().unwrap().produce(codegen)?;
+
+        codegen.frags.push("columns".to_owned());
+
+        Ok(())
     }
 
-    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
-        todo!()
-    }
-
-    fn parent(&self) -> &Box<Op> {
-        todo!()
-    }
-
-    fn set_parent(&self, parent: &Box<Op>) {
-        todo!()
-    }
-
-    fn child(&self, child: &Box<Op>) -> Box<Op> {
-        todo!()
-    }
-
-    fn replace_child(&self, child: &Box<Op>, new: Box<Op>) {
-        todo!()
+    fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.frags.push(format!(
+            "columns.push(vec![{}])",
+            self.iurefs
+                .iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to print but no columns to print")?
+        ));
+        Ok(())
     }
 }
 

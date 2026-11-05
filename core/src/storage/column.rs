@@ -2,7 +2,7 @@
 
 use std::{mem::MaybeUninit, ops::Range, slice::SliceIndex};
 
-use crate::types::{ToType, prelude::*};
+use crate::{debug_unreachable, types::{ToType, prelude::*}};
 
 // Add min and max in segments to skip entire segments in scans
 const MIN_MAX_SEG: bool = false;
@@ -264,61 +264,61 @@ impl<const LEN: usize> Column<LEN> {
     pub fn as_Bool(&self) -> &ColumnGen<LEN, Bool> {
         match self {
             Column::Bool(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Integer(&self) -> &ColumnGen<LEN, Integer> {
         match self {
             Column::Integer(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Numeric(&self) -> &ColumnGen<LEN, Numeric> {
         match self {
             Column::Numeric(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Text(&self) -> &ColumnGen<LEN, Text> {
         match self {
             Column::Text(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Timestamp(&self) -> &ColumnGen<LEN, Timestamp> {
         match self {
             Column::Timestamp(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Bool_mut(&mut self) -> &mut ColumnGen<LEN, Bool> {
         match self {
             Column::Bool(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Integer_mut(&mut self) -> &mut ColumnGen<LEN, Integer> {
         match self {
             Column::Integer(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Numeric_mut(&mut self) -> &mut ColumnGen<LEN, Numeric> {
         match self {
             Column::Numeric(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Text_mut(&mut self) -> &mut ColumnGen<LEN, Text> {
         match self {
             Column::Text(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
     pub fn as_Timestamp_mut(&mut self) -> &mut ColumnGen<LEN, Timestamp> {
         match self {
             Column::Timestamp(col) => col,
-            _ => unreachable!(),
+            _ => debug_unreachable!(),
         }
     }
 

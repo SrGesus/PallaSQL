@@ -37,11 +37,15 @@ impl From<Select> for Box<Op> {
 }
 
 impl Select {
-    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
-        // todo: for each child call set_parent using op
-        //       then prepare the children passing their own Box
+    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        let child = self.child.as_mut().unwrap();
 
-        todo!()
+        child.set_parent(op);
+
+        // TODO required_ius are required_ius + ius in select expression
+
+        child.prepare(required_ius)?;
+        Ok(())
     }
 
     fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {

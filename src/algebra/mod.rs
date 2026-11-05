@@ -81,8 +81,14 @@ impl Op {
     }
 
     /// Prepares the operator for execution. `op` is the operator itself.
-    fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
-        todo!()
+    fn prepare(self: &mut Box<Self>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+        let self_ptr = self.as_non_null();
+        match &mut **self {
+            Op::Join(op) => op.prepare(self_ptr, required_ius),
+            Op::Print(op) => op.prepare(self_ptr, required_ius),
+            Op::Select(op) => op.prepare(self_ptr, required_ius),
+            Op::TableScan(op) => op.prepare(self_ptr, required_ius),
+        }
     }
 
     /// Generates code to produce tuples.

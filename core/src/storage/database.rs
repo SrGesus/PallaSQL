@@ -15,7 +15,7 @@ impl Database {
     /// Creates a new table in the database.
     pub fn create_table(&mut self, table: Table) -> Result<(), Box<dyn Error>> {
         if self.tables.contains_key(&table.id) {
-            Err(format!("Table named {} already exists", table.id))?;
+            Err(format!("Table {} already exists", table.id))?;
         }
 
         self.tables.insert(table.id.clone(), table);
@@ -23,12 +23,12 @@ impl Database {
     }
 
     /// Returns an immutable reference to the specified table.
-    pub fn get_table(&self, table: &str) -> Option<&Table> {
-        self.tables.get(table)
+    pub fn get_table(&self, table: &str) -> Result<&Table, Box<dyn Error>> {
+        Ok(self.tables.get(table).ok_or(format!("Table {} does not exist.", table))?)
     }
 
     /// Returns a mutable reference to the specified table.
-    pub fn get_table_mut(&mut self, table: &str) -> Option<&mut Table> {
-        self.tables.get_mut(table)
+    pub fn get_table_mut(&mut self, table: &str) -> Result<&mut Table, Box<dyn Error>> {
+        Ok(self.tables.get_mut(table).ok_or(format!("Table {} does not exist.", table))?)
     }
 }

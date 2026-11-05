@@ -33,6 +33,8 @@ pub enum Statement {
     Describe(Describe),
     /// SELECT
     Select(Query),
+    /// EXEC
+    Exec(String),
 }
 
 /// AST node for CREATE TABLE statements.
