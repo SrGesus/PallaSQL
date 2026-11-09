@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// Join operator that combines tuples from two child operators.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Join {
     /// Pointer to parent operator
     pub parent: Option<NonNull<Op>>,
@@ -26,7 +26,7 @@ pub struct Join {
 
 /// Encodes everything needed to describe the type of the Join.
 /// including conditions etc
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum JoinType {
     /// Cross product
     CrossJoin,

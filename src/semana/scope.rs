@@ -129,7 +129,7 @@ impl Scope {
     }
 
     /// End this scope, removing every entry and saving these
-    /// Nothing stops it from being used but uh don't use it
+    /// Nothing stops scope from being used afterwards but uh don't use it
     pub fn finalize(&mut self, iurefs: Vec<(String, IURef)>) {
         // Get all iumaps and use the scope's alias if no alias is explicitly specified
         self.ius = vec![(

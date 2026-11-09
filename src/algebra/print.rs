@@ -14,7 +14,7 @@ use crate::semana::scope::IUMap;
 /// tuples and formatting them for display: the first line contains the names of
 /// the output columns, followed by one line per tuple with the values separated
 /// by `, `, e.g., `1, foo, 12.34`.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Print {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,

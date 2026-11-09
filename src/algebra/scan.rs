@@ -14,7 +14,7 @@ use crate::codegen::Codegen;
 /// As a leaf operator, TableScan has no children and serves as the starting
 /// point for data flow in query execution. It accesses the underlying table
 /// storage and produces tuples that flow up through the operator tree.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct TableScan {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,

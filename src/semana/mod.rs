@@ -20,6 +20,7 @@ use imlab_core::types::{Type, numeric};
 
 use crate::algebra::Op;
 use crate::algebra::join::{Join, JoinType};
+use crate::algebra::prelude::Calculate;
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::algebra::select::Select;
@@ -311,21 +312,20 @@ impl SemanticAnalysis<'_> {
         &self,
         target: Vec<(Expression, String)>,
         scope: &mut Scope,
-        op: Box<Op>,
+        mut op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
         // change the IU scope such that the only remaining IUs are the ones referenced in the target list
         //       (you do not have to change the passed operator ... why are we passing the operator to this function
         //       then? because this is the place where map operators would be put on top of the tree, e.g., if the
         //       target was an expression like a + 2)
-
-        // IURefs and alias of each
-
+        
         if target.is_empty() {
             scope.finalize_glob();
             return Ok(op);
         }
-
+        
         let mut iurefs = vec![];
+        // IURefs and alias of each
         for (mut t, a) in target {
             t = self.analyze_expression(t, scope)?;
             match t {
@@ -336,11 +336,12 @@ impl SemanticAnalysis<'_> {
                 Expression::IURef(iuref) => {
                     iurefs.push((a, iuref));
                 }
-                // Handle map (if it's not const it includes iuref or subquery)
-                Expression::BinaryExpr(_) => unimplemented!(),
-                Expression::UnaryExpr(_) => unimplemented!(),
-                // Handle map or generators
-                Expression::Const(_, _) => unimplemented!(),
+                // Handle Calculate
+                expr => {
+                    let iuref = expr.iuref();
+                    iurefs.push(("expr".to_owned(), iuref.clone()));
+                    op = Calculate::new(op, expr, iuref).into();
+                }
             }
         }
         scope.finalize(iurefs);
@@ -374,10 +375,10 @@ impl SemanticAnalysis<'_> {
 
                 // Subquery in WHERE and SELECT not implemented
                 // and yet not sure if i will implement it
-                unimplemented!()
+                unimplemented!("subquery expression in WHERE or SELECT")
             }
             // Expression already has been analyzed before so simply do nothing
-            Expression::Const(_, _) | Expression::IURef(_) => expr,
+            Expression::Const(_, _) | Expression::IURef(_) | Expression::Operator(_) => expr,
         })
     }
 

@@ -8,6 +8,7 @@ pub mod join;
 pub mod print;
 pub mod scan;
 pub mod select;
+pub mod calculate;
 
 use std::{error::Error, ptr::NonNull};
 
@@ -17,6 +18,7 @@ pub mod prelude {
     pub use crate::algebra::print::Print;
     pub use crate::algebra::scan::TableScan;
     pub use crate::algebra::select::Select;
+    pub use crate::algebra::calculate::Calculate;
 }
 
 use crate::codegen::Codegen;
@@ -24,7 +26,7 @@ use imlab_core::debug_unreachable;
 use prelude::*;
 
 /// Enumeration of all relational algebra operators.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub enum Op {
     /// Join operator for combining data from two inputs
     Join(Join),
@@ -34,6 +36,8 @@ pub enum Op {
     Select(Select),
     /// TableScan operator for reading base table data
     TableScan(TableScan),
+    /// Calculate operator that evaluates an expression
+    Calculate(Calculate),
 }
 
 impl Op {
@@ -50,6 +54,7 @@ impl Op {
             Op::Print(print) => print.parent = Some(parent),
             Op::Select(select) => select.parent = Some(parent),
             Op::TableScan(table_scan) => table_scan.parent = Some(parent),
+            Op::Calculate(calculate) => calculate.parent = Some(parent),
         }
     }
 
@@ -69,15 +74,17 @@ impl Op {
             Op::Print(print) => print.child.as_mut().unwrap().set_parent(parent),
             Op::Select(select) => select.child.as_mut().unwrap().set_parent(parent),
             Op::TableScan(_) => (),
+            Op::Calculate(calculate) => calculate.child.as_mut().unwrap().set_parent(parent),
         }
     }
 
-    pub fn ius(&self) -> &Vec<IURef> {
+    pub fn ius(&self) -> &[IURef] {
         match self {
             Op::Join(join) => &join.iurefs,
             Op::Print(print) => &print.iurefs,
             Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
+            Op::Calculate(calculate) => &calculate.iurefs,
         }
     }
 
@@ -89,6 +96,7 @@ impl Op {
             Op::Print(op) => op.prepare(self_ptr, required_ius),
             Op::Select(op) => op.prepare(self_ptr, required_ius),
             Op::TableScan(op) => op.prepare(self_ptr, required_ius),
+            Op::Calculate(op) => op.prepare(self_ptr, required_ius),
         }
     }
 
@@ -99,6 +107,7 @@ impl Op {
             Op::Print(op) => op.produce(codegen),
             Op::Select(op) => op.produce(codegen),
             Op::TableScan(op) => op.produce(codegen),
+            Op::Calculate(op) => op.produce(codegen),
         }
     }
 
@@ -110,6 +119,7 @@ impl Op {
             Op::Print(op) => op.consume(codegen),
             Op::Select(op) => op.consume(codegen),
             Op::TableScan(_) => debug_unreachable!(),
+            Op::Calculate(op) => op.consume(codegen),
         }
     }
 }
@@ -126,5 +136,6 @@ pub(crate) fn shape(op: &Op) -> String {
         Op::Print(p) => format!("Print({})", shape(&p.child.as_ref().unwrap())),
         Op::Select(s) => format!("Select({})", shape(&s.child.as_ref().unwrap())),
         Op::TableScan(_) => "TableScan".to_string(),
+        Op::Calculate(c) => format!("Calculate({})", shape(&c.child.as_ref().unwrap())),
     }
 }

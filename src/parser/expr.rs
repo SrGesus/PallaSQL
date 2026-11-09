@@ -1,11 +1,13 @@
 //! Expression types for SQL predicates and computations.
 
 use std::error::Error;
+use std::rc::Rc;
 
 use imlab_core::debug_unreachable;
 use imlab_core::types::prelude::*;
 
-use crate::algebra::iu::IURef;
+use crate::algebra::Op;
+use crate::algebra::iu::{IU, IURef};
 use crate::codegen::Codegen;
 use crate::parser::ast::Query;
 
@@ -14,7 +16,7 @@ use crate::parser::ast::Query;
 /// Expressions form a tree structure for complex computations and predicates.
 /// The same Expression type is used everywhere for simplicity, though it
 /// transitions from parser-created to semantically-analyzed Expression.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub enum Expression {
     /// Column reference from parser (e.g., "table.column" or "column")
     ColumnRef(ColId),
@@ -26,13 +28,43 @@ pub enum Expression {
     UnaryExpr(Box<UnaryExpression>),
     /// Subquery
     Subquery(Query),
+    /// Subquery after semantic analysis
+    Operator(Box<Op>),
     /// Constant value of the given type after semantic analysis
     Const(Value, Type),
     /// Resolved column reference after semantic analysis
     IURef(IURef),
 }
 
+impl Clone for Expression {
+    fn clone(&self) -> Self {
+        match self {
+            Self::ColumnRef(arg0) => Self::ColumnRef(arg0.clone()),
+            Self::Literal(arg0) => Self::Literal(arg0.clone()),
+            Self::BinaryExpr(arg0) => Self::BinaryExpr(arg0.clone()),
+            Self::UnaryExpr(arg0) => Self::UnaryExpr(arg0.clone()),
+            Self::Subquery(arg0) => Self::Subquery(arg0.clone()),
+            _ => unreachable!(),
+        }
+    }
+}
+
 impl Expression {
+    pub fn iuref(&self) -> IURef {
+        match self {
+            // Non resolved type
+            Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
+            Expression::IURef(iuref) => iuref.clone(),
+            Expression::Operator(_) => unimplemented!("Subquery expression"),
+            _ => IURef(Rc::new(IU {
+                name: "expr".to_string(),
+                r#type: self.result_type(),
+            })),
+        }
+    }
+
     /// Called after initial analysis so must be a resolved expression
     /// Returns the type that will result from this expression.
     /// For now not cached so might recalculate same types repeatedly
@@ -46,6 +78,7 @@ impl Expression {
             Expression::UnaryExpr(unary_expression) => unary_expression.result_type(),
             Expression::Const(_, r#type) => *r#type,
             Expression::IURef(iuref) => iuref.r#type,
+            Expression::Operator(_) => todo!(),
         }
     }
 
@@ -55,7 +88,7 @@ impl Expression {
                 let mut ius = binary_expression.l.required_ius();
                 ius.extend(binary_expression.r.required_ius());
                 ius
-            },
+            }
             Expression::UnaryExpr(unary_expression) => unary_expression.expr.required_ius(),
             Expression::IURef(iuref) => vec![iuref],
             _ => vec![],
@@ -71,7 +104,9 @@ impl Expression {
     /// Generates code that reflects the expression tree.
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         match self {
-            Expression::ColumnRef(_) | Expression::Literal(_) | Expression::Subquery(_) => unreachable!(),
+            Expression::ColumnRef(_) | Expression::Literal(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
             Expression::BinaryExpr(binary_expression) => binary_expression.produce(codegen)?,
             Expression::UnaryExpr(unary_expression) => unary_expression.produce(codegen)?,
             Expression::Const(value, _) => {
@@ -89,6 +124,7 @@ impl Expression {
             Expression::IURef(iuref) => {
                 codegen.frags.push(format!("{}", iuref.as_var()));
             }
+            Expression::Operator(op) => op.produce(codegen)?,
         };
         Ok(())
     }
@@ -176,7 +212,7 @@ impl BinaryOperator {
 }
 
 /// Binary expression combining two operands with an operator.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BinaryExpression {
     /// Left operand
     pub l: Expression,
@@ -333,13 +369,13 @@ impl UnaryOperator {
             UnaryOperator::Cast(to_type) => {
                 println!("Casting {:?} {:?} to {:?}", v, t, to_type);
                 (v.cast(t, *to_type)?, *to_type)
-            },
+            }
         })
     }
 }
 
 /// Unary expression one operand with an operator.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct UnaryExpression {
     /// Binary operator
     pub op: UnaryOperator,
@@ -352,12 +388,12 @@ impl UnaryExpression {
         match self.op {
             UnaryOperator::Neg => match self.expr.result_type().r#type() {
                 Tag::Integer => {
-                    codegen.frags.push("&Integer {".to_string());
+                    codegen.frags.push("&Integer { value: ".to_string());
                     self.expr.produce(codegen)?;
                     codegen.frags.push(".value * -1 }".to_string());
                 }
                 Tag::Numeric => {
-                    codegen.frags.push("&Numeric {".to_string());
+                    codegen.frags.push("&Numeric { value: ".to_string());
                     self.expr.produce(codegen)?;
                     codegen.frags.push(".value * -1 }".to_string());
                 }

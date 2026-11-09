@@ -9,7 +9,7 @@ use crate::codegen::Codegen;
 use crate::parser::expr::Expression;
 
 /// Selection operator that filters tuples based on a predicate.
-#[derive(Debug)]
+#[derive(Debug, PartialEq)]
 pub struct Select {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
@@ -48,6 +48,7 @@ impl Select {
         let child = self.child.as_mut().unwrap();
 
         child.set_parent(op);
+        self.this = Some(op);
 
         // required_ius are required_ius + ius in select predicate
         let mut req = self.predicate.required_ius();
