@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::Op;
+use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
 use crate::semana::scope::IUMap;
@@ -40,7 +40,11 @@ impl Print {
         }
     }
 
-    pub fn prepare<'a>(&mut self, op: NonNull<Op>, _: impl Iterator<Item = &'a IURef>) -> Result<(), Box<dyn Error>> {
+    pub fn prepare<'a>(
+        &mut self,
+        op: NonNull<Op>,
+        _: impl Iterator<Item = &'a IURef>,
+    ) -> Result<(), Box<dyn Error>> {
         let child = self.child.as_mut().unwrap();
 
         child.set_parent(op);
@@ -74,7 +78,10 @@ impl Print {
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.frags.push(format!(
             "writeln!(out, \"{}\"{})?;\n",
-            std::iter::repeat("{}").take(self.iurefs.len()).collect::<Vec<&str>>().join(", "),
+            std::iter::repeat("{}")
+                .take(self.iurefs.len())
+                .collect::<Vec<&str>>()
+                .join(", "),
             self.iurefs
                 .iter()
                 .map(|iu| format!(", VT({}, const {{ {} }})", iu.as_var(), iu.r#type.r#gen()))
@@ -89,6 +96,10 @@ impl Print {
         //         .ok_or("Attempt to print but no columns to print")?
         // ));
         Ok(())
+    }
+
+    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
+        todo!()
     }
 }
 

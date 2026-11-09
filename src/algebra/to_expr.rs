@@ -17,12 +17,6 @@ pub struct ToExpr {
     pub this: Option<NonNull<Op>>,
     /// Child operator providing tuples
     pub child: Option<Box<Op>>,
-    /// expression to be calculated
-    pub expr: Expression,
-    /// IURef of this expression
-    pub iuref: IURef,
-    /// child iurefs + iuref
-    pub iurefs: Vec<IURef>,
 }
 
 impl ToExpr {
@@ -31,15 +25,7 @@ impl ToExpr {
         Self {
             parent: None,
             this: None,
-            iurefs: child
-                .ius()
-                .iter()
-                .chain(std::iter::once(&iuref))
-                .cloned()
-                .collect(),
             child: Some(child),
-            expr,
-            iuref,
         }
     }
 }
@@ -50,45 +36,45 @@ impl ToExpr {
 //     }
 // }
 
-impl ToExpr {
-    pub fn prepare<'a>(
-        &'a mut self,
-        op: NonNull<Op>,
-        required_ius: impl Iterator<Item = &'a IURef> + Clone,
-    ) -> Result<(), Box<dyn Error>> {
-        let child = self.child.as_mut().unwrap();
+// impl ToExpr {
+//     pub fn prepare<'a>(
+//         &'a mut self,
+//         op: NonNull<Op>,
+//         required_ius: impl Iterator<Item = &'a IURef> + Clone,
+//     ) -> Result<(), Box<dyn Error>> {
+//         let child = self.child.as_mut().unwrap();
 
-        child.set_parent(op);
-        self.this = Some(op);
+//         child.set_parent(op);
+//         self.this = Some(op);
 
-        // required_ius are required_ius + ius in select predicate
-        let mut req = self.expr.required_ius();
-        req.extend(required_ius);
+//         // required_ius are required_ius + ius in select predicate
+//         let mut req = self.expr.required_ius();
+//         req.extend(required_ius);
 
-        child.prepare(req.into_iter())?;
-        Ok(())
-    }
+//         child.prepare(req.into_iter())?;
+//         Ok(())
+//     }
 
-    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        self.child.as_ref().unwrap().produce(codegen)
-    }
+//     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+//         self.child.as_ref().unwrap().produce(codegen)
+//     }
 
-    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        codegen
-            .frags
-            .push(format!("let {} = ", self.iuref.as_var()));
+//     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+//         codegen
+//             .frags
+//             .push(format!("let {} = ", self.iuref.as_var()));
 
-        self.expr.produce(codegen)?;
+//         self.expr.produce(codegen)?;
 
-        codegen.frags.push(";\n".to_string());
+//         codegen.frags.push(";\n".to_string());
 
-        unsafe {
-            self.parent
-                .unwrap()
-                .as_ref()
-                .consume(codegen, self.this.unwrap())
-        }?;
+//         unsafe {
+//             self.parent
+//                 .unwrap()
+//                 .as_ref()
+//                 .consume(codegen, self.this.unwrap())
+//         }?;
 
-        Ok(())
-    }
-}
+//         Ok(())
+//     }
+// }

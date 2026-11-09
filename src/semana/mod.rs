@@ -172,7 +172,7 @@ impl SemanticAnalysis<'_> {
     }
 
     /// Analyzes a SELECT statement AST node.
-    fn analyze_select_stmt(&self, stmt: ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
+    pub(crate) fn analyze_select_stmt(&self, stmt: ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
         let mut scope = Scope::default();
         let op = self.analyze_select(stmt, &mut scope)?;
 
@@ -318,12 +318,12 @@ impl SemanticAnalysis<'_> {
         //       (you do not have to change the passed operator ... why are we passing the operator to this function
         //       then? because this is the place where map operators would be put on top of the tree, e.g., if the
         //       target was an expression like a + 2)
-        
+
         if target.is_empty() {
             scope.finalize_glob();
             return Ok(op);
         }
-        
+
         let mut iurefs = vec![];
         // IURefs and alias of each
         for (mut t, a) in target {

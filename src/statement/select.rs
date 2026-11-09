@@ -31,6 +31,7 @@ impl Statement for SelectStatement {
     /// Prepares the SELECT statement for execution.
     fn prepare(&mut self, _: &mut Database) -> Result<(), Box<dyn Error>> {
         // Implement SELECT preparation:
+        // - Call optimize() on the root operator and replace the root with the returned operator
         // - Call prepare() on the root operator
         // - Call produce() on root operator to generate code
         // - Compile generated code to shared library
@@ -61,6 +62,9 @@ impl Statement for SelectStatement {
 mod tests {
     use imlab_core::storage::Database;
 
+    use crate::algebra::shape;
+    use crate::parser::ast;
+    use crate::statement::Statement;
     use crate::parser::Parser;
     use crate::semana::SemanticAnalysis;
 
@@ -183,5 +187,20 @@ mod tests {
                 "2105, 1, 4, 4, LPESIfo, 0.1973",
             ])
         );
+    }
+
+    #[test]
+    fn select_predicate_pushdown() {
+        let mut db = Database::default();
+        run(&mut db, "create table foo (a integer not null); create table bar (b integer not null);");
+
+        let ast = Parser::default().parse("select * from foo f, bar b where f.a = 1234 and f.a = b.b;").unwrap();
+        let Some(ast::Statement::Select(query)) = ast.statements.into_iter().next() else { panic!("expected a select statement") };
+        let mut stmt = SemanticAnalysis::new(&db).analyze_select_stmt(query).unwrap();
+        assert_eq!(shape(&stmt.op), "Print(Select(Select(Join(TableScan, TableScan))))");
+
+        // prepare pushes the selection on f.a into the scan of foo and the join condition into the join
+        stmt.prepare(&mut db).unwrap();
+        assert_eq!(shape(&stmt.op), "Print(Join(Select(TableScan), TableScan))");
     }
 }

@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::Op;
+use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
 use crate::parser::expr::Expression;
@@ -69,10 +69,19 @@ impl Select {
 
         codegen.frags.push(").into() {".to_string());
 
-        unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }?;
+        unsafe {
+            self.parent
+                .unwrap()
+                .as_ref()
+                .consume(codegen, self.this.unwrap())
+        }?;
 
         codegen.frags.push("}".to_string());
 
         Ok(())
+    }
+
+    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
+        todo!()
     }
 }

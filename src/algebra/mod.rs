@@ -3,23 +3,23 @@
 //! This module implements the core relational algebra operators used to build
 //! and execute query plans.
 
+pub mod calculate;
 pub mod iu;
 pub mod join;
 pub mod print;
 pub mod scan;
 pub mod select;
-pub mod calculate;
-pub mod to_expr;
+// pub mod to_expr;
 
 use std::{error::Error, ptr::NonNull};
 
 pub mod prelude {
+    pub use crate::algebra::calculate::Calculate;
     pub use crate::algebra::iu::IURef;
     pub use crate::algebra::join::Join;
     pub use crate::algebra::print::Print;
     pub use crate::algebra::scan::TableScan;
     pub use crate::algebra::select::Select;
-    pub use crate::algebra::calculate::Calculate;
 }
 
 use crate::codegen::Codegen;
@@ -39,6 +39,11 @@ pub enum Op {
     TableScan(TableScan),
     /// Calculate operator that evaluates an expression
     Calculate(Calculate),
+}
+
+#[derive(PartialEq)]
+pub enum OptimizerPass {
+    PredicatePushdown,
 }
 
 impl Op {
@@ -90,7 +95,10 @@ impl Op {
     }
 
     /// Prepares the operator for execution. `op` is the operator itself.
-    pub fn prepare<'a>(self: &'a mut Box<Self>, required_ius: impl Iterator<Item = &'a IURef> + Clone) -> Result<(), Box<dyn Error>> {
+    pub fn prepare<'a>(
+        self: &'a mut Box<Self>,
+        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+    ) -> Result<(), Box<dyn Error>> {
         let self_ptr = self.as_non_null();
         match &mut **self {
             Op::Join(op) => op.prepare(self_ptr, required_ius),
@@ -113,8 +121,12 @@ impl Op {
     }
 
     /// Generates code to consume tuples from a child operator.
-    /// Producer is to be used for pointer equality, transforming it into a &mut is UB 
-    pub fn consume(&self, codegen: &mut Codegen, producer: NonNull<Op>) -> Result<(), Box<dyn Error>> {
+    /// Producer is to be used for pointer equality, transforming it into a &mut is UB
+    pub fn consume(
+        &self,
+        codegen: &mut Codegen,
+        producer: NonNull<Op>,
+    ) -> Result<(), Box<dyn Error>> {
         match self {
             Op::Join(op) => op.consume(codegen, producer),
             Op::Print(op) => op.consume(codegen),
@@ -122,6 +134,15 @@ impl Op {
             Op::TableScan(_) => debug_unreachable!(),
             Op::Calculate(op) => op.consume(codegen),
         }
+    }
+
+    /// Optimizes this operator and its child operators. `op` is the operator itself.
+    ///
+    /// Returns the root of the optimized subtree, which replaces `op` in its parent, e.g., the child of a select that
+    /// was pushed down. Optimization runs before `prepare()`, so parent references are not set yet, and `prepare()`
+    /// computes the required IUs on the optimized tree.
+    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
+        todo!()
     }
 }
 

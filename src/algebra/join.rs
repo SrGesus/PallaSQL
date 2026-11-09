@@ -2,10 +2,8 @@
 
 use std::{error::Error, ptr::NonNull};
 
-use crate::{
-    algebra::{Op, iu::IURef},
-    codegen::Codegen,
-};
+use crate::algebra::{Op, OptimizerPass, iu::IURef};
+use crate::codegen::Codegen;
 
 /// Join operator that combines tuples from two child operators.
 #[derive(Debug, PartialEq)]
@@ -68,7 +66,7 @@ impl Join {
         right_child.set_parent(op);
         self.this = Some(op);
 
-        // required_ius are required_ius + join condition
+        // TODO required_ius are required_ius + join condition when implemented
 
         left_child.prepare(required_ius.clone())?;
 
@@ -81,12 +79,26 @@ impl Join {
         self.left_child.as_ref().unwrap().produce(codegen)
     }
 
-    pub fn consume(&self, codegen: &mut Codegen, producer: NonNull<Op>) -> Result<(), Box<dyn Error>> {
-        if self.left_child.as_ref().unwrap().as_ref() as *const Op == producer.as_ptr() as *const Op {
+    pub fn consume(
+        &self,
+        codegen: &mut Codegen,
+        producer: NonNull<Op>,
+    ) -> Result<(), Box<dyn Error>> {
+        if self.left_child.as_ref().unwrap().as_ref() as *const Op == producer.as_ptr() as *const Op
+        {
             self.right_child.as_ref().unwrap().produce(codegen)
         } else {
-            unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }
+            unsafe {
+                self.parent
+                    .unwrap()
+                    .as_ref()
+                    .consume(codegen, self.this.unwrap())
+            }
         }
+    }
+
+    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
+        todo!()
     }
 }
 

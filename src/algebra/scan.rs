@@ -5,7 +5,7 @@ use std::ptr::NonNull;
 
 use imlab_core::storage::Table;
 
-use crate::algebra::Op;
+use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
 
@@ -97,10 +97,19 @@ impl TableScan {
                 .ok_or("Attempt to scan but no columns to scan")?,
         ));
 
-        unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }?;
+        unsafe {
+            self.parent
+                .unwrap()
+                .as_ref()
+                .consume(codegen, self.this.unwrap())
+        }?;
 
         codegen.frags.push("}\n".to_string());
 
         Ok(())
+    }
+
+    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
+        todo!()
     }
 }

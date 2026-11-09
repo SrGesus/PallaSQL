@@ -291,8 +291,21 @@ impl BinaryExpression {
                             (left_type, right_type)
                         } else {
                             // Some kind of logic for dealing with different scales
-                            // maybe only needs to be done in evaluation
-                            todo!()
+                            if left_type.scale() > right_type.scale() {
+                                let new_precision = right_type.precision()
+                                    + (left_type.scale() - right_type.scale()) as u32;
+                                (
+                                    left_type,
+                                    Type::new_numeric(new_precision, left_type.scale()),
+                                )
+                            } else {
+                                let new_precision = left_type.precision()
+                                    + (right_type.scale() - left_type.scale()) as u32;
+                                (
+                                    Type::new_numeric(new_precision, right_type.scale()),
+                                    right_type,
+                                )
+                            }
                         }
                     }
                     // If left type is text, cast it to right
@@ -362,9 +375,7 @@ impl UnaryOperator {
                 Value::Numeric(numeric) => (Value::Numeric(numeric), t),
                 _ => Err(format!("operator +({}) not valid", t.type_name()))?,
             },
-            UnaryOperator::Cast(to_type) => {
-                (v.cast(t, *to_type)?, *to_type)
-            }
+            UnaryOperator::Cast(to_type) => (v.cast(t, *to_type)?, *to_type),
         })
     }
 }
