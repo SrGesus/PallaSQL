@@ -7,7 +7,6 @@ pub struct PrettyTable;
 
 impl PrettyTable {
     pub fn print_rows(rows: &[Vec<String>], out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
-        println!("Check");
         let widths: Vec<usize> = (0..rows.first().map(|row| row.len()).unwrap_or(0))
             .map(|i| {
                 rows.iter()

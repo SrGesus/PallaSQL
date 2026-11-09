@@ -104,6 +104,7 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
     let mut total = Duration::default();
     let count = ast.statements.len();
     for ast_stmt in ast.statements {
+        let now = Instant::now();
         let mut stmt = match SemanticAnalysis::new(db).analyze(ast_stmt) {
             Ok(ast) => ast,
             Err(err) => {
@@ -115,7 +116,9 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
                 return;
             }
         };
+        println!("Analyzed query in {}ms", now.elapsed().as_millis());
 
+        let now = Instant::now();
         if let Err(err) = stmt.prepare(db) {
             eprintln!(
                 "{}\n{}",
@@ -124,6 +127,7 @@ fn execute(db: &mut Database, input: &str, stdout: &mut Stdout) {
             );
             return;
         }
+        println!("Prepared query in {}ms", now.elapsed().as_millis());
 
         let now = Instant::now();
         if let Err(err) = stmt.execute(db, stdout) {

@@ -12,7 +12,6 @@
 - "-"
 
 (?i:and) "AND"
-(?i:or) "OR"
 
 (?i:create) "CREATE"
 (?i:copy) "COPY"

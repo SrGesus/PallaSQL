@@ -147,11 +147,7 @@ impl Literal {
     /// Returns the text of the literal.
     pub fn value(&self) -> &str {
         match self {
-            Literal::Integer(s) | Literal::Text(s) | Literal::Bool(s) => s,
-            Literal::Numeric(s) => {
-                println!("Found {s}");
-                s
-            }
+            Literal::Integer(s) | Literal::Text(s) | Literal::Bool(s) | Literal::Numeric(s) => s,
         }
     }
 }
@@ -367,7 +363,6 @@ impl UnaryOperator {
                 _ => Err(format!("operator +({}) not valid", t.type_name()))?,
             },
             UnaryOperator::Cast(to_type) => {
-                println!("Casting {:?} {:?} to {:?}", v, t, to_type);
                 (v.cast(t, *to_type)?, *to_type)
             }
         })

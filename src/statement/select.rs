@@ -87,7 +87,7 @@ mod tests {
 
     /// Runs the query and returns its sorted tuples without the column names in the first line.
     fn query(db: &mut Database, input: &str) -> Vec<String> {
-        let mut tuples: Vec<_> = run(db, input).lines().skip(2).map(str::to_string).collect();
+        let mut tuples: Vec<_> = run(db, input).lines().skip(1).map(str::to_string).collect();
         tuples.sort();
         tuples
     }

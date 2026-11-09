@@ -74,7 +74,7 @@ impl Print {
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.frags.push(format!(
             "writeln!(out, \"{}\"{})?;\n",
-            "{}, ".repeat(self.iurefs.len()),
+            std::iter::repeat("{}").take(self.iurefs.len()).collect::<Vec<&str>>().join(", "),
             self.iurefs
                 .iter()
                 .map(|iu| format!(", VT({}, const {{ {} }})", iu.as_var(), iu.r#type.r#gen()))

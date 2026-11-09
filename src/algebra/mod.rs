@@ -9,6 +9,7 @@ pub mod print;
 pub mod scan;
 pub mod select;
 pub mod calculate;
+pub mod to_expr;
 
 use std::{error::Error, ptr::NonNull};
 
