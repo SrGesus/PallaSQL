@@ -19,8 +19,9 @@ pub mod prelude {
     pub use crate::algebra::select::Select;
 }
 
-use prelude::*;
 use crate::codegen::Codegen;
+use imlab_core::debug_unreachable;
+use prelude::*;
 
 /// Enumeration of all relational algebra operators.
 #[derive(Debug)]
@@ -81,7 +82,7 @@ impl Op {
     }
 
     /// Prepares the operator for execution. `op` is the operator itself.
-    fn prepare(self: &mut Box<Self>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+    pub fn prepare<'a>(self: &'a mut Box<Self>, required_ius: impl Iterator<Item = &'a IURef> + Clone) -> Result<(), Box<dyn Error>> {
         let self_ptr = self.as_non_null();
         match &mut **self {
             Op::Join(op) => op.prepare(self_ptr, required_ius),
@@ -92,13 +93,24 @@ impl Op {
     }
 
     /// Generates code to produce tuples.
-    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        match self {
+            Op::Join(op) => op.produce(codegen),
+            Op::Print(op) => op.produce(codegen),
+            Op::Select(op) => op.produce(codegen),
+            Op::TableScan(op) => op.produce(codegen),
+        }
     }
 
     /// Generates code to consume tuples from a child operator.
-    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
-        todo!()
+    /// Producer is to be used for pointer equality, transforming it into a &mut is UB 
+    pub fn consume(&self, codegen: &mut Codegen, producer: NonNull<Op>) -> Result<(), Box<dyn Error>> {
+        match self {
+            Op::Join(op) => op.consume(codegen, producer),
+            Op::Print(op) => op.consume(codegen),
+            Op::Select(op) => op.consume(codegen),
+            Op::TableScan(_) => debug_unreachable!(),
+        }
     }
 }
 

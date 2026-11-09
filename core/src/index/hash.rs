@@ -185,14 +185,20 @@ mod tests {
 
         assert_eq!(
             Some(10),
-            index.get((&Text::input("hello", Type::new_text()).unwrap(), &Text::input("uhaha", Type::new_text()).unwrap()))
+            index.get((
+                &Text::input("hello", Type::new_text()).unwrap(),
+                &Text::input("uhaha", Type::new_text()).unwrap()
+            ))
         );
 
         assert_eq!(
             Some(20),
-            index.get((&Text::input("yahho", Type::new_text()).unwrap(), &Text::input("ohohh", Type::new_text()).unwrap()))
+            index.get((
+                &Text::input("yahho", Type::new_text()).unwrap(),
+                &Text::input("ohohh", Type::new_text()).unwrap()
+            ))
         );
-    
+
         assert_eq!(None, index.get(HashKey::new(col1)));
 
         index.insert(HashKey::new(col1), 30);

@@ -156,9 +156,11 @@ StringLiteral -> Result<String, Box<dyn Error>>:
   ;
 
 NumericLiteral -> Result<String, Box<dyn Error>>:
-  IntegerLiteral '.'  { Ok(format!("{}.", $1?)) }
-  | IntegerLiteral '.' IntegerLiteral  { Ok(format!("{}.{}", $1?, $3?)) }
-  | '.' IntegerLiteral  { Ok(format!(".{}", $2?)) }
+  'NUMERIC_VALUE'
+    {
+      let str = $lexer.span_str($1?.span());
+      Ok(str.to_string())
+    }
   ;
 
 BoolLiteral -> String:

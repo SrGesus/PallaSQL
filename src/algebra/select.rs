@@ -13,6 +13,8 @@ use crate::parser::expr::Expression;
 pub struct Select {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
+    /// Pointer to self operator
+    pub this: Option<NonNull<Op>>,
     /// Child operator providing tuples
     pub child: Option<Box<Op>>,
     // filter predicate (the entire WHERE condition)
@@ -24,6 +26,7 @@ impl Select {
     pub fn new(child: Box<Op>, predicate: Expression) -> Self {
         Self {
             parent: None,
+            this: None,
             child: Some(child),
             predicate,
         }
@@ -37,22 +40,38 @@ impl From<Select> for Box<Op> {
 }
 
 impl Select {
-    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+    pub fn prepare<'a>(
+        &'a mut self,
+        op: NonNull<Op>,
+        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+    ) -> Result<(), Box<dyn Error>> {
         let child = self.child.as_mut().unwrap();
 
         child.set_parent(op);
 
-        // TODO required_ius are required_ius + ius in select expression
+        // required_ius are required_ius + ius in select predicate
+        let mut req = self.predicate.required_ius();
+        req.extend(required_ius);
 
-        child.prepare(required_ius)?;
+        child.prepare(req.into_iter())?;
         Ok(())
     }
 
-    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        self.child.as_ref().unwrap().produce(codegen)
     }
 
-    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.frags.push(format!("if (*"));
+
+        self.predicate.produce(codegen)?;
+
+        codegen.frags.push(").into() {".to_string());
+
+        unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }?;
+
+        codegen.frags.push("}".to_string());
+
+        Ok(())
     }
 }

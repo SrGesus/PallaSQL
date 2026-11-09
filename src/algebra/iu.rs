@@ -65,7 +65,19 @@ impl PartialEq for IURef {
 
 impl IURef {
     pub(super) fn new(name: String, r#type: Type) -> Self {
-        Self(Rc::new(IU { name, r#type }))
+        // Make sure debug name is a valid rust identifier
+        Self(Rc::new(IU {
+            name: name
+                .chars()
+                .filter(|c| {
+                    ('a'..'z').contains(c)
+                        || ('A'..'Z').contains(c)
+                        || ('0'..'9').contains(c)
+                        || *c == '_'
+                })
+                .collect(),
+            r#type,
+        }))
     }
 
     pub fn as_var(&self) -> String {

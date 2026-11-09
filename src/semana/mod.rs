@@ -68,13 +68,13 @@ impl SemanticAnalysis<'_> {
             if !Path::new(&path).exists() {
                 Err(format!("Query source file \"{}\" does not exist.", path))?;
             }
-            Ok(ExecStatement::SourceRust(path))
+            Ok(ExecStatement::SourceRust(PathBuf::from(path)))
         } else if path.ends_with(".so") {
             if !Path::new(&path).exists() {
                 Err(format!("Compiled query file \"{}\" does not exist.", path))?;
             }
 
-            Ok(ExecStatement::SharedLibrary(path))
+            Ok(ExecStatement::SharedLibrary(PathBuf::from(path)))
         } else {
             Err(format!(
                 "Unrecognized file format for execution: \"{}\"",
@@ -178,9 +178,7 @@ impl SemanticAnalysis<'_> {
         // put print operator on top of the operator tree (using the remaining IUs of the scope)
         let op = Print::new(op, scope.to_iumap()).into();
 
-        dbg!(&op);
-
-        Ok(SelectStatement { op })
+        Ok(SelectStatement { op, api: None })
     }
 
     /// Builds relational algebra tree from SELECT statement components.
@@ -287,6 +285,7 @@ impl SemanticAnalysis<'_> {
         // For now do what is expected in task 3 and make on select per condition inside AND exprs
         // In the future better handling might be necessary for funkier where conditions
         while let Some(expr) = ands.pop() {
+            let expr = self.cast_expression(expr, Type::new_bool())?;
             if let Expression::BinaryExpr(bin_expr) = expr {
                 match bin_expr.op {
                     BinaryOperator::And => {
@@ -371,9 +370,7 @@ impl SemanticAnalysis<'_> {
                 // not sure. Probably yes since we will just use resulting op instead of
                 // Map
                 let mut subquery_scope = scope.clone();
-                let op = self.analyze_select(query, &mut subquery_scope)?;
-
-                dbg!(op);
+                let _op = self.analyze_select(query, &mut subquery_scope)?;
 
                 // Subquery in WHERE and SELECT not implemented
                 // and yet not sure if i will implement it

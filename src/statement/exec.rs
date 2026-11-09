@@ -1,4 +1,9 @@
-use std::{fmt::Debug, mem, path::Path, process::Command};
+use std::{
+    ffi::OsStr,
+    fmt::Debug,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 use dlopen2::wrapper::Container;
 
@@ -6,8 +11,8 @@ use crate::{codegen::Api, statement::Statement};
 
 /// Executes a file
 pub enum ExecStatement {
-    SourceRust(String),
-    SharedLibrary(String),
+    SourceRust(PathBuf),
+    SharedLibrary(PathBuf),
     LoadedSharedLibrary(Container<Api>),
 }
 
@@ -27,20 +32,29 @@ impl Statement for ExecStatement {
         _db: &mut imlab_core::storage::Database,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if let Self::SourceRust(source) = self {
-            Command::new("rustc")
+            let lib_path = source.with_extension("so");
+            let status = Command::new("rustc")
                 .args([
-                    "-O",
-                    source,
-                    "--extern",
-                    concat!("imlab_core=", env!("OUT_DIR"), "/core/release/libimlab_core.rlib"),
-                    "-C",
-                    "opt-level=3",
-                    "--crate-type=dylib",
+                    OsStr::new("-O"),
+                    source.as_os_str(),
+                    OsStr::new("-Awarnings"),
+                    OsStr::new("-o"),
+                    lib_path.as_os_str(),
+                    OsStr::new("--extern"),
+                    OsStr::new(concat!(
+                        "imlab_core=",
+                        env!("OUT_DIR"),
+                        "/core/release/libimlab_core.rlib"
+                    )),
+                    OsStr::new("-C"),
+                    OsStr::new("opt-level=3"),
+                    OsStr::new("--crate-type=dylib"),
                 ])
                 .status()?;
-            source.replace_range(source.len()-2.., "so");
-            source.insert_str(source.rfind('/').unwrap_or(0), "lib");
-            *self = Self::SharedLibrary(mem::take(source))
+            if !status.success() {
+                Err("Query compilation failed")?
+            }
+            *self = Self::SharedLibrary(lib_path)
         }
 
         if let Self::SharedLibrary(path) = self {
@@ -54,15 +68,14 @@ impl Statement for ExecStatement {
     fn execute(
         &mut self,
         db: &mut imlab_core::storage::Database,
-        _out: &mut dyn std::io::Write,
+        out: &mut dyn std::io::Write,
     ) -> Result<(), Box<dyn std::error::Error>> {
-
         match self {
-            ExecStatement::LoadedSharedLibrary(cont) => {
-                cont.execute(&db)?;
-            },
+            ExecStatement::LoadedSharedLibrary(cont) => cont.execute(&db, out)?,
             _ => unreachable!(),
-        }
+        };
+
+        // PrettyTable::print_rows(&rows, out)?;
 
         Ok(())
     }

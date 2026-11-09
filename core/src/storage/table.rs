@@ -1,10 +1,10 @@
 use std::cmp::min;
 use std::iter::zip;
 
+use super::SEGMENT_SIZE;
 use crate::index::hash::UniqueHashIndex;
 use crate::storage::column::Column;
 use crate::types::ToType;
-use super::SEGMENT_SIZE;
 
 /// Represents a database table with its schema information and data.
 ///
@@ -68,15 +68,25 @@ impl Table {
     }
 
     fn update_pk(&mut self, start_row_id: usize) {
-        if self.pk.keys().is_empty() {return;}
+        if self.pk.keys().is_empty() {
+            return;
+        }
         let count = self.count();
 
         self.pk.reserve(count - start_row_id);
 
         self.pk.insert_columns(
-            &mut self.pk.keys()
+            &mut self
+                .pk
+                .keys()
                 .iter()
-                .map(|k| self.cols.iter().find(move |c| c.id() == k).unwrap().iter_bytes(start_row_id..count))
+                .map(|k| {
+                    self.cols
+                        .iter()
+                        .find(move |c| c.id() == k)
+                        .unwrap()
+                        .iter_bytes(start_row_id..count)
+                })
                 .collect::<Vec<_>>(),
             start_row_id..count,
         );
@@ -125,8 +135,6 @@ impl Table {
         self.cols.iter_mut().find(|c| c.id() == id)
     }
 }
-
-
 
 /// REMEMBER TO UPDATE INDEXES
 #[macro_export]

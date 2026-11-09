@@ -2,13 +2,18 @@
 
 use std::{error::Error, ptr::NonNull};
 
-use crate::{algebra::{Op, iu::IURef}, codegen::Codegen};
+use crate::{
+    algebra::{Op, iu::IURef},
+    codegen::Codegen,
+};
 
 /// Join operator that combines tuples from two child operators.
 #[derive(Debug)]
 pub struct Join {
-    /// Reference to parent operator
+    /// Pointer to parent operator
     pub parent: Option<NonNull<Op>>,
+    /// Pointer to self operator
+    pub this: Option<NonNull<Op>>,
     /// Left child operator (build side for hash joins)
     pub left_child: Option<Box<Op>>,
     /// Right child operator (probe side for hash joins)
@@ -32,6 +37,7 @@ impl Join {
     pub fn new(left_child: Box<Op>, right_child: Box<Op>, join: JoinType) -> Self {
         Self {
             parent: None,
+            this: None,
             iurefs: left_child
                 .ius()
                 .iter()
@@ -50,26 +56,37 @@ impl Join {
     //     self.left_child = old_right;
     // }
 
-    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
+    pub fn prepare<'a>(
+        &'a mut self,
+        op: NonNull<Op>,
+        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+    ) -> Result<(), Box<dyn Error>> {
         let left_child = self.left_child.as_mut().unwrap();
         let right_child = self.right_child.as_mut().unwrap();
 
         left_child.set_parent(op);
         right_child.set_parent(op);
+        self.this = Some(op);
 
-        // TODO required_ius are required_ius + join condition
+        // required_ius are required_ius + join condition
 
-        left_child.prepare(required_ius)?;
+        left_child.prepare(required_ius.clone())?;
+
         right_child.prepare(required_ius)?;
+
         Ok(())
     }
 
-    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        self.left_child.as_ref().unwrap().produce(codegen)
     }
 
-    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn consume(&self, codegen: &mut Codegen, producer: NonNull<Op>) -> Result<(), Box<dyn Error>> {
+        if self.left_child.as_ref().unwrap().as_ref() as *const Op == producer.as_ptr() as *const Op {
+            self.right_child.as_ref().unwrap().produce(codegen)
+        } else {
+            unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }
+        }
     }
 }
 

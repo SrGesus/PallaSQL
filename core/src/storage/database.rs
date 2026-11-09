@@ -24,11 +24,17 @@ impl Database {
 
     /// Returns an immutable reference to the specified table.
     pub fn get_table(&self, table: &str) -> Result<&Table, Box<dyn Error>> {
-        Ok(self.tables.get(table).ok_or(format!("Table {} does not exist.", table))?)
+        Ok(self
+            .tables
+            .get(table)
+            .ok_or(format!("Table {} does not exist.", table))?)
     }
 
     /// Returns a mutable reference to the specified table.
     pub fn get_table_mut(&mut self, table: &str) -> Result<&mut Table, Box<dyn Error>> {
-        Ok(self.tables.get_mut(table).ok_or(format!("Table {} does not exist.", table))?)
+        Ok(self
+            .tables
+            .get_mut(table)
+            .ok_or(format!("Table {} does not exist.", table))?)
     }
 }

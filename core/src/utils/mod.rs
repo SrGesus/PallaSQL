@@ -1,4 +1,3 @@
-
 pub mod fx_hash;
 pub mod smallbox;
 
@@ -15,4 +14,84 @@ macro_rules! debug_unreachable {
             unsafe { std::hint::unreachable_unchecked() }
         }
     };
+}
+
+// /// `std::iter::zip()` but for arbitrary number of arguments
+// #[macro_export]
+// macro_rules! zip {
+//     ($x: expr) => ($x);
+//     ($x: expr, $($y: expr), +) => (
+//         $x.zip(
+//             zip!($($y), +))
+//     )
+// }
+
+/// `std::iter::zip()` but for arbitrary number of arguments, like from itertools.
+#[macro_export]
+macro_rules! zip {
+    (@closure $p:pat => $tup:expr) => {
+        |$p| $tup
+    };
+    ( @closure $p:pat => ( $($tup:tt)* ) , $_iter:expr $( , $tail:expr )* ) => {
+        $crate::zip!(@closure (b, $p) => ( b, $($tup)* ) $( , $tail )*)
+    };
+
+    (@no_map $first:expr $(,)?) => {
+        $crate::zip!($first)
+    };
+    ( @no_map $first:expr, $($rest:expr),+ $(,)? ) => {
+        $first.zip($crate::zip!(@no_map $($rest),+))
+    };
+
+    // base cases
+    ($x:expr) => ($x);
+    ($x:expr, $y:expr $(,)?) => ($x.zip($y));
+
+    // 2 >
+    ( $x:expr, $($y:expr),+ $(,)? ) => {
+        $x.zip($crate::zip!(@no_map $($y),+))
+            .map($crate::zip!(@closure a => (a) $( , $y )+))
+    };
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn test_zip() {
+        for a in zip!(["a"].iter()) {
+            assert_eq!(&"a", a);
+        }
+
+        for (a, b) in zip!(["a"].iter(), ["b"].iter()) {
+            assert_eq!(&"a", a);
+            assert_eq!(&"b", b);
+        }
+
+        for (a, b, c) in zip!(["a"].iter(), ["b"].iter(), ["c"].iter()) {
+            assert_eq!(&"a", a);
+            assert_eq!(&"b", b);
+            assert_eq!(&"c", c);
+        }
+
+        for (a, b, c, d) in zip!(["a"].iter(), ["b"].iter(), ["c"].iter(), ["d"].iter()) {
+            assert_eq!(&"a", a);
+            assert_eq!(&"b", b);
+            assert_eq!(&"c", c);
+            assert_eq!(&"d", d);
+        }
+
+        for (a, b, c, d, e) in zip!(
+            ["a"].iter(),
+            ["b"].iter(),
+            ["c"].iter(),
+            ["d"].iter(),
+            ["e"].iter()
+        ) {
+            assert_eq!(&"a", a);
+            assert_eq!(&"b", b);
+            assert_eq!(&"c", c);
+            assert_eq!(&"d", d);
+            assert_eq!(&"e", e);
+        }
+    }
 }

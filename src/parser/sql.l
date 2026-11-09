@@ -46,6 +46,7 @@
 (?i:false) "FALSE"
 
 [A-Za-z_@#][A-Za-z0-9_@#$]* "IDENTIFIER"
+[0-9]*\.[0-9]+ "NUMERIC_VALUE"
 [0-9]+ "INTEGER_VALUE"
 \'(\\.|[^\\\'])*\' "STRING_VALUE"
 \"(\\.|[^\\\"])*\" "QUOTED_IDENTIFIER"

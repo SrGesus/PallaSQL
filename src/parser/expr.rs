@@ -2,9 +2,8 @@
 
 use std::error::Error;
 
-use imlab_core::types::bool::Bool;
-use imlab_core::types::value::Value;
-use imlab_core::types::{Tag, Type};
+use imlab_core::debug_unreachable;
+use imlab_core::types::prelude::*;
 
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
@@ -50,6 +49,19 @@ impl Expression {
         }
     }
 
+    pub fn required_ius(&self) -> Vec<&IURef> {
+        match self {
+            Expression::BinaryExpr(binary_expression) => {
+                let mut ius = binary_expression.l.required_ius();
+                ius.extend(binary_expression.r.required_ius());
+                ius
+            },
+            Expression::UnaryExpr(unary_expression) => unary_expression.expr.required_ius(),
+            Expression::IURef(iuref) => vec![iuref],
+            _ => vec![],
+        }
+    }
+
     pub fn unexpr(op: UnaryOperator, expr: Expression) -> Self {
         Self::UnaryExpr(Box::new(UnaryExpression { op, expr }))
     }
@@ -58,7 +70,27 @@ impl Expression {
 impl Expression {
     /// Generates code that reflects the expression tree.
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+        match self {
+            Expression::ColumnRef(_) | Expression::Literal(_) | Expression::Subquery(_) => unreachable!(),
+            Expression::BinaryExpr(binary_expression) => binary_expression.produce(codegen)?,
+            Expression::UnaryExpr(unary_expression) => unary_expression.produce(codegen)?,
+            Expression::Const(value, _) => {
+                let value = match value {
+                    Value::Bool(value) => format!("&Bool {{ value: {} }}", value.value),
+                    Value::Integer(value) => format!("&Integer {{ value: {} }}", value.value),
+                    Value::Numeric(value) => format!("&Numeric {{ value: {} }}", value.value),
+                    Value::Text(value) => {
+                        format!("&Text::input(\"{}\", Type::new_text())?", value.as_str())
+                    }
+                    Value::Timestamp(value) => format!("&Timestamp {{ value: {} }}", value.value),
+                };
+                codegen.frags.push(value);
+            }
+            Expression::IURef(iuref) => {
+                codegen.frags.push(format!("{}", iuref.as_var()));
+            }
+        };
+        Ok(())
     }
 }
 
@@ -79,7 +111,11 @@ impl Literal {
     /// Returns the text of the literal.
     pub fn value(&self) -> &str {
         match self {
-            Literal::Integer(s) | Literal::Numeric(s) | Literal::Text(s) | Literal::Bool(s) => s,
+            Literal::Integer(s) | Literal::Text(s) | Literal::Bool(s) => s,
+            Literal::Numeric(s) => {
+                println!("Found {s}");
+                s
+            }
         }
     }
 }
@@ -151,6 +187,26 @@ pub struct BinaryExpression {
 }
 
 impl BinaryExpression {
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        match self.op {
+            BinaryOperator::Eq => {
+                codegen.frags.push("&Bool { value: ".to_string());
+                self.l.produce(codegen)?;
+                codegen.frags.push("==".to_string());
+                self.r.produce(codegen)?;
+                codegen.frags.push("}".to_string());
+            }
+            BinaryOperator::And => {
+                codegen.frags.push("&Bool { value: ".to_string());
+                self.l.produce(codegen)?;
+                codegen.frags.push(".value &&".to_string());
+                self.r.produce(codegen)?;
+                codegen.frags.push(".value }".to_string());
+            }
+        }
+        Ok(())
+    }
+
     /// Creates a new binary expression and wraps it in an Expression.
     #[allow(clippy::new_ret_no_self)]
     pub fn new(
@@ -274,7 +330,10 @@ impl UnaryOperator {
                 Value::Numeric(numeric) => (Value::Numeric(numeric), t),
                 _ => Err(format!("operator +({}) not valid", t.type_name()))?,
             },
-            UnaryOperator::Cast(to_type) => (v.cast(t, *to_type)?, *to_type),
+            UnaryOperator::Cast(to_type) => {
+                println!("Casting {:?} {:?} to {:?}", v, t, to_type);
+                (v.cast(t, *to_type)?, *to_type)
+            },
         })
     }
 }
@@ -289,6 +348,37 @@ pub struct UnaryExpression {
 }
 
 impl UnaryExpression {
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        match self.op {
+            UnaryOperator::Neg => match self.expr.result_type().r#type() {
+                Tag::Integer => {
+                    codegen.frags.push("&Integer {".to_string());
+                    self.expr.produce(codegen)?;
+                    codegen.frags.push(".value * -1 }".to_string());
+                }
+                Tag::Numeric => {
+                    codegen.frags.push("&Numeric {".to_string());
+                    self.expr.produce(codegen)?;
+                    codegen.frags.push(".value * -1 }".to_string());
+                }
+                _ => debug_unreachable!(),
+            },
+            UnaryOperator::Pos => self.expr.produce(codegen)?,
+            UnaryOperator::Cast(to_type) => {
+                codegen.frags.push("&(".to_string());
+                self.expr.produce(codegen)?;
+                codegen.frags.push(format!(
+                    ").cast_to_{}({}, {})?",
+                    to_type.type_name(),
+                    self.expr.result_type().r#gen(),
+                    to_type.r#gen()
+                ));
+            }
+        }
+
+        Ok(())
+    }
+
     /// Creates a new Unary expression and wraps it in an Expression.
     #[allow(clippy::new_ret_no_self)]
     pub fn new(op: UnaryOperator, expr: Expression) -> Result<Expression, Box<dyn Error>> {

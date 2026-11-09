@@ -1,7 +1,7 @@
 use crate::types::{TypeTrait, numeric, prelude::*};
 
 pub trait TypeCast: TypeTrait {
-    fn cast_to_Bool(self, from_type: Type, _to_type: Type) -> Result<Bool, String>;
+    fn cast_to_Bool(&self, from_type: Type, _to_type: Type) -> Result<Bool, String>;
 
     fn cast_to_Integer(self, from_type: Type, _to_type: Type) -> Result<Integer, String>;
 
@@ -10,7 +10,7 @@ pub trait TypeCast: TypeTrait {
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String>;
 
     fn cast_to_Timestamp(self, from_type: Type, to_type: Type) -> Result<Timestamp, String> {
-        Err(could_not_convert(self, from_type, to_type))
+        Err(could_not_convert(&self, from_type, to_type))
     }
 
     // Try to cast self into to_type and if that fails give self back as a value
@@ -28,8 +28,8 @@ pub trait TypeCast: TypeTrait {
 
 impl TypeCast for Bool {
     // Self cast is trivial
-    fn cast_to_Bool(self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
-        Ok(self)
+    fn cast_to_Bool(&self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
+        Ok(*self)
     }
 
     // Casts bool as 1 or 0
@@ -51,18 +51,18 @@ impl TypeCast for Bool {
     // Casts bool as "true" or "false"
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String> {
         Text::input(if self.value { "true" } else { "false" }, to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     // Fails
     fn cast_to_Timestamp(self, from_type: Type, to_type: Type) -> Result<Timestamp, String> {
-        Err(could_not_convert(self, from_type, to_type))
+        Err(could_not_convert(&self, from_type, to_type))
     }
 }
 
 impl TypeCast for Integer {
     // If different than 0 it's true
-    fn cast_to_Bool(self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
+    fn cast_to_Bool(&self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
         Ok(Bool::new(self.value != 0))
     }
 
@@ -72,18 +72,18 @@ impl TypeCast for Integer {
 
     fn cast_to_Numeric(self, from_type: Type, to_type: Type) -> Result<Numeric, String> {
         self.to_numeric(to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String> {
         Text::input(&format!("{}", self.value), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 }
 
 impl TypeCast for Numeric {
     // If different than 0.0 it's true
-    fn cast_to_Bool(self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
+    fn cast_to_Bool(&self, _from_type: Type, _to_type: Type) -> Result<Bool, String> {
         Ok(Bool::new(self.value != 0))
     }
 
@@ -94,33 +94,34 @@ impl TypeCast for Numeric {
 
     fn cast_to_Numeric(self, from_type: Type, to_type: Type) -> Result<Numeric, String> {
         self.cast(from_type, to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String> {
         Text::input(&format!("{}", self.value), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 }
 
 impl TypeCast for Text {
-    fn cast_to_Bool(self, from_type: Type, to_type: Type) -> Result<Bool, String> {
-        Bool::input(self.as_str(), to_type).map_err(|_| could_not_convert(self, from_type, to_type))
+    fn cast_to_Bool(&self, from_type: Type, to_type: Type) -> Result<Bool, String> {
+        Bool::input(self.as_str(), to_type)
+            .map_err(|_| could_not_convert(self, from_type, to_type))
     }
 
     fn cast_to_Integer(self, from_type: Type, to_type: Type) -> Result<Integer, String> {
         Integer::input(self.as_str(), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Numeric(self, from_type: Type, to_type: Type) -> Result<Numeric, String> {
         Numeric::input(self.as_str(), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String> {
         if to_type.precision() != 0 && self.as_str().len() as u32 > to_type.precision() {
-            Err(could_not_convert(self, from_type, to_type))
+            Err(could_not_convert(&self, from_type, to_type))
         } else {
             Ok(self)
         }
@@ -128,26 +129,26 @@ impl TypeCast for Text {
 
     fn cast_to_Timestamp(self, from_type: Type, to_type: Type) -> Result<Timestamp, String> {
         Timestamp::input(self.as_str(), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 }
 
 impl TypeCast for Timestamp {
-    fn cast_to_Bool(self, from_type: Type, to_type: Type) -> Result<Bool, String> {
+    fn cast_to_Bool(&self, from_type: Type, to_type: Type) -> Result<Bool, String> {
         Err(could_not_convert(self, from_type, to_type))
     }
 
     fn cast_to_Integer(self, from_type: Type, to_type: Type) -> Result<Integer, String> {
-        Err(could_not_convert(self, from_type, to_type))
+        Err(could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Numeric(self, from_type: Type, to_type: Type) -> Result<Numeric, String> {
-        Err(could_not_convert(self, from_type, to_type))
+        Err(could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Text(self, from_type: Type, to_type: Type) -> Result<Text, String> {
         Text::input(&format!("{}", self.value), to_type)
-            .map_err(|_| could_not_convert(self, from_type, to_type))
+            .map_err(|_| could_not_convert(&self, from_type, to_type))
     }
 
     fn cast_to_Timestamp(self, _from_type: Type, _to_type: Type) -> Result<Timestamp, String> {
@@ -155,9 +156,9 @@ impl TypeCast for Timestamp {
     }
 }
 
-struct VT<T>(T, Type);
+pub struct VT<T>(pub T, pub Type);
 
-fn could_not_convert<T: TypeTrait>(value: T, from_type: Type, to_type: Type) -> String {
+fn could_not_convert<T: TypeTrait>(value: &T, from_type: Type, to_type: Type) -> String {
     format!(
         "Could not convert {} \"{}\" to {}",
         from_type,
@@ -166,7 +167,7 @@ fn could_not_convert<T: TypeTrait>(value: T, from_type: Type, to_type: Type) -> 
     )
 }
 
-impl<T: TypeTrait> std::fmt::Display for VT<T> {
+impl<T: TypeTrait> std::fmt::Display for VT<&T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.output_fmt(self.1, f)
     }

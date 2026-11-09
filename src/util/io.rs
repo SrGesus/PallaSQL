@@ -1,4 +1,4 @@
-use std::{cmp::max, io::Write, iter::zip};
+use std::{cmp::max, error::Error, io::Write, iter::zip};
 
 use crossterm::style::Stylize;
 
@@ -6,6 +6,38 @@ use crossterm::style::Stylize;
 pub struct PrettyTable;
 
 impl PrettyTable {
+    pub fn print_rows(rows: &[Vec<String>], out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+        println!("Check");
+        let widths: Vec<usize> = (0..rows.first().map(|row| row.len()).unwrap_or(0))
+            .map(|i| {
+                rows.iter()
+                    .map(|row| row.get(i).unwrap().len())
+                    .max()
+                    .unwrap_or(0)
+            })
+            .collect();
+
+        for (header, width) in zip(&rows[0], &widths) {
+            let header = format!("{: <width$}", header, width = width);
+            out.write_fmt(format_args!("│ {} ", header.blue()))?;
+        }
+        out.write_all("│\n".as_bytes())?;
+        for width in &widths {
+            out.write_fmt(format_args!("├─{:─<width$}─", "", width = width))?;
+        }
+        out.write_all("┤\n".as_bytes())?;
+
+        for row in rows.iter().skip(1) {
+            for (v, width) in zip(row, &widths) {
+                out.write_fmt(format_args!("│ {: <width$} ", v, width = width))?;
+            }
+            out.write_all("│\n".as_bytes())?;
+        }
+        out.write_all("\n".as_bytes())?;
+
+        Ok(())
+    }
+
     /// Print string values
     pub fn print(
         headers: &[&str],

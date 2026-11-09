@@ -18,10 +18,14 @@ use crate::codegen::Codegen;
 pub struct TableScan {
     /// Reference to parent operator
     pub parent: Option<NonNull<Op>>,
+    /// Pointer to self operator
+    pub this: Option<NonNull<Op>>,
     // Name of the table to be scanned
     pub table: String,
-    // Table columns as IURefs
+    // ALL Table columns as IURefs
     pub iurefs: Vec<IURef>,
+    // Indexes of the REQUIRED Table columns
+    pub columns: Vec<usize>,
 }
 
 impl TableScan {
@@ -29,12 +33,14 @@ impl TableScan {
     pub fn new(table: &Table) -> Self {
         Self {
             parent: None,
+            this: None,
             table: table.id.to_string(),
             iurefs: table
                 .cols
                 .iter()
                 .map(|c| IURef::new(format!("{}_{}", table.id, c.id()), c.r#type()))
                 .collect(),
+            columns: Vec::new(),
         }
     }
 }
@@ -45,21 +51,56 @@ impl From<TableScan> for Box<Op> {
     }
 }
 impl TableScan {
-    pub fn prepare(&mut self, op: NonNull<Op>, required_ius: &Vec<IURef>) -> Result<(), Box<dyn Error>> {
-        // todo: for each child call set_parent using op
-        //       then prepare the children passing their own Box
+    pub fn prepare<'a>(
+        &mut self,
+        op: NonNull<Op>,
+        required_ius: impl Iterator<Item = &'a IURef>,
+    ) -> Result<(), Box<dyn Error>> {
+        // save required_ius
+        self.columns = required_ius
+            .filter_map(|iu1| self.iurefs.iter().position(|iu2| iu2 == iu1))
+            .collect();
+        self.columns.sort();
+        self.columns.dedup();
 
+        self.this = Some(op);
 
-        // TODO save required_ius
-
-        todo!()
+        Ok(())
     }
 
-    fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        todo!()
+    fn required_ius(&self) -> impl Iterator<Item = &IURef> {
+        self.columns.iter().map(move |i| &self.iurefs[*i])
     }
 
-    fn consume(&self, codegen: &mut Codegen, caller: &Box<Op>) -> Result<(), Box<dyn Error>> {
-        todo!()
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.add_table(&self.table);
+
+        for (i, iuref) in self.columns.iter().map(move |i| (i, &self.iurefs[*i])) {
+            codegen.frags.push(format!(
+                "let column_{}_{:p} = table_{}.cols[{i}].as_{}();\n",
+                iuref.0.name,
+                iuref.0,
+                self.table,
+                iuref.r#type.type_name()
+            ));
+        }
+
+        codegen.frags.push(format!(
+            "for ({}) in zip!({}) {{\n",
+            self.required_ius()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to scan but no columns to scan")?,
+            self.required_ius()
+                .map(|iuref| format!("column_{}_{:p}.iter()", iuref.0.name, iuref.0))
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to scan but no columns to scan")?,
+        ));
+
+        unsafe { self.parent.unwrap().as_ref().consume(codegen, self.this.unwrap()) }?;
+
+        codegen.frags.push("}\n".to_string());
+
+        Ok(())
     }
 }

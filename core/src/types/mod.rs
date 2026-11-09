@@ -31,6 +31,7 @@ pub mod prelude {
     pub use super::TypeTrait;
     pub use super::bool::Bool;
     pub use super::cast::TypeCast;
+    pub use super::cast::VT;
     pub use super::integer::Integer;
     pub use super::numeric::Numeric;
     pub use super::text::Text;
@@ -210,17 +211,17 @@ impl Type {
     ///
     /// # Panics
     /// Panics if precision or scale are out of valid range.
-    pub fn new_numeric(precision: u32, scale: u16) -> Self {
-        assert!(
-            0 < precision && precision <= numeric::MAX_PRECISION,
-            "NUMERIC precision must be between 1 and {}",
-            numeric::MAX_PRECISION
-        );
-        assert!(
-            scale <= numeric::MAX_SCALE,
-            "NUMERIC scale must be between 0 and {}",
-            numeric::MAX_SCALE
-        );
+    pub const fn new_numeric(precision: u32, scale: u16) -> Self {
+        // assert!(
+        //     0 < precision && precision <= numeric::MAX_PRECISION,
+        //     "NUMERIC precision must be between 1 and {}",
+        //     numeric::MAX_PRECISION
+        // );
+        // assert!(
+        //     scale <= numeric::MAX_SCALE,
+        //     "NUMERIC scale must be between 0 and {}",
+        //     numeric::MAX_SCALE
+        // );
         Self::new(Tag::Numeric, precision, scale, false)
     }
 
@@ -291,6 +292,18 @@ impl Type {
             Tag::Numeric => Numeric::type_name(),
             Tag::Char | Tag::Text | Tag::VarChar => Text::type_name(),
             Tag::Timestamp => Timestamp::type_name(),
+        }
+    }
+
+    pub fn r#gen(&self) -> String {
+        match self.r#type() {
+            Tag::Bool => "Type::new_bool()".to_string(),
+            Tag::Char => format!("Type::new_char({})", self.precision()),
+            Tag::Integer => "Type::new_integer()".to_string(),
+            Tag::Numeric => format!("Type::new_numeric({}, {})", self.precision(), self.scale()),
+            Tag::Text => "Type::new_text()".to_string(),
+            Tag::Timestamp => "Type::new_timestamp()".to_string(),
+            Tag::VarChar => format!("Type::new_varchar({})", self.precision()),
         }
     }
 
