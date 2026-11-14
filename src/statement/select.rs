@@ -6,14 +6,14 @@ use std::io::Write;
 use dlopen2::wrapper::Container;
 use imlab_core::storage::Database;
 
-use crate::algebra::Op;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::{Api, Codegen};
 use crate::statement::Statement;
 
 /// Executable SELECT statement for query processing.
 pub struct SelectStatement {
     /// The relational algebra operator tree representing the query plan
-    pub(crate) op: Box<Op>,
+    pub(crate) op: Option<Box<Op>>,
     // TODO: More fields, e.g., for the compiled code
     pub api: Option<Container<Api>>,
 }
@@ -36,11 +36,13 @@ impl Statement for SelectStatement {
         // - Call produce() on root operator to generate code
         // - Compile generated code to shared library
         // - Load the compiled function
-        self.op.prepare(Vec::new().iter())?;
+        self.op = Some(std::mem::take(&mut self.op).unwrap().optimize(OptimizerPass::PredicatePushdown));
+
+        self.op.as_mut().unwrap().prepare(Vec::new().iter())?;
 
         let mut codegen = Codegen::default();
 
-        self.op.produce(&mut codegen)?;
+        self.op.as_ref().unwrap().produce(&mut codegen)?;
 
         self.api = Some(codegen.compile()?);
 
@@ -63,10 +65,10 @@ mod tests {
     use imlab_core::storage::Database;
 
     use crate::algebra::shape;
-    use crate::parser::ast;
-    use crate::statement::Statement;
     use crate::parser::Parser;
+    use crate::parser::ast;
     use crate::semana::SemanticAnalysis;
+    use crate::statement::Statement;
 
     const WAREHOUSE: &str =
         "4|LPESIfo|aiAcXSImDqLf|wVqSpx1e3DNVdD3mo|2vIomPtgo1U3PJUgHYr|bw|584811111|.1973|3000000.00
@@ -192,15 +194,27 @@ mod tests {
     #[test]
     fn select_predicate_pushdown() {
         let mut db = Database::default();
-        run(&mut db, "create table foo (a integer not null); create table bar (b integer not null);");
+        run(
+            &mut db,
+            "create table foo (a integer not null); create table bar (b integer not null);",
+        );
 
-        let ast = Parser::default().parse("select * from foo f, bar b where f.a = 1234 and f.a = b.b;").unwrap();
-        let Some(ast::Statement::Select(query)) = ast.statements.into_iter().next() else { panic!("expected a select statement") };
-        let mut stmt = SemanticAnalysis::new(&db).analyze_select_stmt(query).unwrap();
-        assert_eq!(shape(&stmt.op), "Print(Select(Select(Join(TableScan, TableScan))))");
+        let ast = Parser::default()
+            .parse("select * from foo f, bar b where f.a = 1234 and f.a = b.b;")
+            .unwrap();
+        let Some(ast::Statement::Select(query)) = ast.statements.into_iter().next() else {
+            panic!("expected a select statement")
+        };
+        let mut stmt = SemanticAnalysis::new(&db)
+            .analyze_select_stmt(query)
+            .unwrap();
+        assert_eq!(
+            "Print(Select(Select(Join(TableScan, TableScan))))",
+            shape(stmt.op.as_ref().unwrap()),
+        );
 
         // prepare pushes the selection on f.a into the scan of foo and the join condition into the join
         stmt.prepare(&mut db).unwrap();
-        assert_eq!(shape(&stmt.op), "Print(Join(Select(TableScan), TableScan))");
+        assert_eq!("Print(Join(Select(TableScan), TableScan))", shape(stmt.op.as_ref().unwrap()));
     }
 }

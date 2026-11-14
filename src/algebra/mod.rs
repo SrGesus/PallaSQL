@@ -22,7 +22,7 @@ pub mod prelude {
     pub use crate::algebra::select::Select;
 }
 
-use crate::codegen::Codegen;
+use crate::{codegen::Codegen, parser::expr::Expression};
 use imlab_core::debug_unreachable;
 use prelude::*;
 
@@ -41,7 +41,7 @@ pub enum Op {
     Calculate(Calculate),
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Clone)]
 pub enum OptimizerPass {
     PredicatePushdown,
 }
@@ -141,8 +141,27 @@ impl Op {
     /// Returns the root of the optimized subtree, which replaces `op` in its parent, e.g., the child of a select that
     /// was pushed down. Optimization runs before `prepare()`, so parent references are not set yet, and `prepare()`
     /// computes the required IUs on the optimized tree.
-    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
-        todo!()
+    pub fn optimize(mut self: Box<Self>, pass: OptimizerPass) -> Box<Op> {
+        // Safety, make sure that functions don't actually *use* the Box<Self>
+        match &mut *self {
+            Op::Join(join) => join.optimize(pass),
+            Op::Print(print) => print.optimize(pass),
+            Op::Select(select) => select.optimize(pass),
+            Op::TableScan(table_scan) => table_scan.optimize(pass),
+            Op::Calculate(calculate) => calculate.optimize(pass),
+        }
+        .unwrap_or(self)
+    }
+
+    /// Attempts to push given predicate down to self, if fails returns expression
+    pub fn push_predicate(&mut self, predicate: Expression) -> Option<Expression> {
+        match self {
+            Op::Print(_) => unreachable!(),
+            Op::Join(join) => join.push_predicate(predicate),
+            Op::Select(select) => select.push_predicate(predicate),
+            Op::TableScan(_) => Some(predicate),
+            Op::Calculate(calculate) => calculate.push_predicate(predicate),
+        }
     }
 }
 

@@ -3,8 +3,8 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::Codegen;
 use crate::parser::expr::Expression;
 
@@ -18,7 +18,7 @@ pub struct Select {
     /// Child operator providing tuples
     pub child: Option<Box<Op>>,
     // filter predicate (the entire WHERE condition)
-    pub predicate: Expression,
+    pub predicate: Option<Expression>,
 }
 
 impl Select {
@@ -28,7 +28,7 @@ impl Select {
             parent: None,
             this: None,
             child: Some(child),
-            predicate,
+            predicate: Some(predicate),
         }
     }
 }
@@ -51,7 +51,7 @@ impl Select {
         self.this = Some(op);
 
         // required_ius are required_ius + ius in select predicate
-        let mut req = self.predicate.required_ius();
+        let mut req = self.predicate.as_ref().unwrap().required_ius();
         req.extend(required_ius);
 
         child.prepare(req.into_iter())?;
@@ -65,7 +65,7 @@ impl Select {
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.frags.push(format!("if (*"));
 
-        self.predicate.produce(codegen)?;
+        self.predicate.as_ref().unwrap().produce(codegen)?;
 
         codegen.frags.push(").into() {".to_string());
 
@@ -81,7 +81,29 @@ impl Select {
         Ok(())
     }
 
-    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
-        todo!()
+    pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
+        match pass {
+            OptimizerPass::PredicatePushdown => {
+                self.predicate = self.child
+                    .as_mut()
+                    .unwrap()
+                    .push_predicate(self.predicate.take().unwrap());
+        
+                self.child = Some(self.child.take().unwrap().optimize(pass));
+        
+                if self.predicate.is_some() {
+                    None
+                } else {
+                    // Select Predicate expression has been pushed down somewhere,
+                    // we must return child
+                    Some(self.child.take().unwrap())
+                }
+            },
+        }
+    }
+
+    pub fn push_predicate(&mut self, predicate: Expression) -> Option<Expression> {
+        // If it fails do nothing, no benefit placing select above another select
+        self.child.as_mut().unwrap().push_predicate(predicate)
     }
 }

@@ -172,14 +172,17 @@ impl SemanticAnalysis<'_> {
     }
 
     /// Analyzes a SELECT statement AST node.
-    pub(crate) fn analyze_select_stmt(&self, stmt: ast::Query) -> Result<SelectStatement, Box<dyn Error>> {
+    pub(crate) fn analyze_select_stmt(
+        &self,
+        stmt: ast::Query,
+    ) -> Result<SelectStatement, Box<dyn Error>> {
         let mut scope = Scope::default();
         let op = self.analyze_select(stmt, &mut scope)?;
 
         // put print operator on top of the operator tree (using the remaining IUs of the scope)
         let op = Print::new(op, scope.to_iumap()).into();
 
-        Ok(SelectStatement { op, api: None })
+        Ok(SelectStatement { op: Some(op), api: None })
     }
 
     /// Builds relational algebra tree from SELECT statement components.
@@ -582,7 +585,7 @@ mod tests {
             panic!("expected a select statement")
         };
         let stmt = SemanticAnalysis::new(db).analyze_select_stmt(query)?;
-        Ok(crate::algebra::shape(&stmt.op))
+        Ok(crate::algebra::shape(&stmt.op.unwrap()))
     }
 
     #[test]

@@ -3,8 +3,8 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::Codegen;
 use crate::semana::scope::IUMap;
 
@@ -98,8 +98,11 @@ impl Print {
         Ok(())
     }
 
-    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
-        todo!()
+    pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
+        // Print there's nothing to optimise...
+        self.child = Some(self.child.take().unwrap().optimize(pass));
+
+        None
     }
 }
 

@@ -3,8 +3,9 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::Op;
 use crate::algebra::iu::IURef;
+use crate::algebra::select::Select;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::Codegen;
 use crate::parser::expr::Expression;
 
@@ -90,5 +91,27 @@ impl Calculate {
         }?;
 
         Ok(())
+    }
+
+    pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
+        match pass {
+            OptimizerPass::PredicatePushdown => {
+                self.child = Some(self.child.take().unwrap().optimize(pass));
+                None
+            }
+        }
+    }
+
+    pub fn push_predicate(&mut self, predicate: Expression) -> Option<Expression> {
+        // If predicate uses calculated expression, it cannot be pushed down
+        if predicate.required_ius().contains(&&self.iuref) {
+            Some(predicate)
+        } else {
+            // If predicate fails to be pushed down, create a select below
+            if let Some(predicate) = self.child.as_mut().unwrap().push_predicate(predicate) {
+                self.child = Some(Select::new(self.child.take().unwrap(), predicate).into());
+            }
+            None
+        }
     }
 }

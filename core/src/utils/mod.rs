@@ -1,6 +1,6 @@
 pub mod fx_hash;
-pub mod smallbox;
 pub mod lazy_hashmap;
+pub mod smallbox;
 
 /// `panic!()` in debug builds, optimization hint in release.
 #[macro_export]

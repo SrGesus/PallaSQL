@@ -5,8 +5,8 @@ use std::ptr::NonNull;
 
 use imlab_core::storage::Table;
 
-use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::Codegen;
 
 /// Table scan operator that reads data from base tables.
@@ -109,7 +109,9 @@ impl TableScan {
         Ok(())
     }
 
-    fn optimize(&self, op: &Box<Op>, pass: OptimizerPass) -> Box<Op> {
-        todo!()
+    pub fn optimize(&self, pass: OptimizerPass) -> Option<Box<Op>> {
+        match pass {
+            OptimizerPass::PredicatePushdown => None,
+        }
     }
 }

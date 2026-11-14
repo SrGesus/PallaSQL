@@ -174,6 +174,10 @@ pub enum BinaryOperator {
 }
 
 impl BinaryOperator {
+    pub fn is_comparison(&self) -> bool {
+        matches!(self, Self::Eq)
+    }
+
     /// Types must be valid
     pub fn evaluate(
         &self,
