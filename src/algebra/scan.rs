@@ -1,6 +1,7 @@
 //! TableScan operator for reading base table data.
 
 use std::error::Error;
+use std::hash::Hash;
 use std::ptr::NonNull;
 
 use imlab_core::storage::Table;
@@ -26,6 +27,17 @@ pub struct TableScan {
     pub iurefs: Vec<IURef>,
     // Indexes of the REQUIRED Table columns
     pub columns: Vec<usize>,
+}
+
+impl Hash for TableScan {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.table.hash(state);
+        self.iurefs.iter().for_each(|iuref| {
+            iuref.name.hash(state);
+            iuref.r#type.hash(state);
+        });
+        self.columns.hash(state);
+    }
 }
 
 impl TableScan {

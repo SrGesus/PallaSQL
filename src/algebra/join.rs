@@ -1,6 +1,6 @@
 //! Join operator for combining data from two input streams.
 
-use std::fmt::format;
+use std::hash::Hash;
 use std::rc::Rc;
 use std::{error::Error, ptr::NonNull};
 
@@ -26,6 +26,14 @@ pub struct Join {
     pub join: JoinType,
 }
 
+impl std::hash::Hash for Join {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.left_child.hash(state);
+        self.right_child.hash(state);
+        self.join.hash(state);
+    }
+}
+
 /// Encodes everything needed to describe the type of the Join.
 /// including conditions etc
 #[derive(Debug, PartialEq)]
@@ -35,6 +43,16 @@ pub enum JoinType {
     // Equijoin, vector of build and probe expressions for hashmap
     // and required probe iurefs
     EquiJoin(Vec<(Expression, Expression)>, Vec<IURef>),
+}
+
+impl Hash for JoinType {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(self).hash(state);
+        match self {
+            JoinType::CrossJoin => (),
+            JoinType::EquiJoin(items, _) => items.hash(state),
+        }
+    }
 }
 
 impl Default for JoinType {

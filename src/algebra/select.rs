@@ -1,6 +1,7 @@
 //! Select operator for filtering rows based on predicates.
 
 use std::error::Error;
+use std::hash::Hash;
 use std::ptr::NonNull;
 
 use crate::algebra::iu::IURef;
@@ -19,6 +20,13 @@ pub struct Select {
     pub child: Option<Box<Op>>,
     // filter predicate (the entire WHERE condition)
     pub predicate: Option<Expression>,
+}
+
+impl Hash for Select {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.child.hash(state);
+        self.predicate.hash(state);
+    }
 }
 
 impl Select {

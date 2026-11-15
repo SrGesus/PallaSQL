@@ -1,6 +1,7 @@
 //! Calculate operator for evaluating an expression
 
 use std::error::Error;
+use std::hash::Hash;
 use std::ptr::NonNull;
 
 use crate::algebra::iu::IURef;
@@ -24,6 +25,13 @@ pub struct Calculate {
     pub iuref: IURef,
     /// child iurefs + iuref
     pub iurefs: Vec<IURef>,
+}
+
+impl Hash for Calculate {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.child.hash(state);
+        self.expr.hash(state);
+    }
 }
 
 impl Calculate {

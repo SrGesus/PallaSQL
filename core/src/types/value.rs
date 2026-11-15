@@ -5,7 +5,7 @@ use crate::types::prelude::*;
 /// A value of any type, e.g., for constants in expressions.
 ///
 /// The value does not store its type, which is needed to interpret it, e.g., the scale of a Numeric.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub enum Value {
     Bool(Bool),
     Integer(Integer),
@@ -15,6 +15,28 @@ pub enum Value {
 }
 
 impl Value {
+    pub fn const_name(&self) -> String {
+        match self {
+            Value::Bool(bool) => format!("const_bool_{}", bool.value),
+            Value::Integer(integer) => format!("const_integer_{}", integer.value),
+            Value::Numeric(numeric) => format!("const_numeric_{}", numeric.value),
+            Value::Text(text) => format!("const_text_{}", text.as_str()),
+            Value::Timestamp(timestamp) => format!("const_timestamp_{}", timestamp.value),
+        }
+    }
+
+    pub fn r#gen(&self) -> String {
+        match self {
+            Value::Bool(value) => format!("Bool {{ value: {} }}", value.value),
+            Value::Integer(value) => format!("Integer {{ value: {} }}", value.value),
+            Value::Numeric(value) => format!("Numeric {{ value: {} }}", value.value),
+            Value::Text(value) => {
+                format!("Text::input(\"{}\", Type::new_text())?", value.as_str())
+            }
+            Value::Timestamp(value) => format!("Timestamp {{ value: {} }}", value.value),
+        }
+    }
+
     /// Parses a string into a value of the given type.
     pub fn input(s: &str, r#type: Type) -> Result<Self, Box<dyn Error>> {
         Ok(match r#type.r#type() {

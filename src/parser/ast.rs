@@ -156,7 +156,7 @@ pub enum Describe {
 }
 
 /// AST node for SELECT queries.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct Query {
     /// Target columns or expressions (SELECT clause), empty for `*`
     pub targets: Vec<(Expression, String)>,
@@ -166,7 +166,7 @@ pub struct Query {
     pub r#where: Option<Box<Expression>>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub enum QueryFrom {
     Table(String),
     Subquery(Query),

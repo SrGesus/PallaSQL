@@ -1,6 +1,7 @@
 //! Print operator for outputting query results.
 
 use std::error::Error;
+use std::hash::Hash;
 use std::ptr::NonNull;
 
 use crate::algebra::iu::IURef;
@@ -24,6 +25,17 @@ pub struct Print {
     pub names: Vec<String>,
     // Their iurefs
     pub iurefs: Vec<IURef>,
+}
+
+impl Hash for Print {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.names.hash(state);
+        self.iurefs.iter().for_each(|iuref| {
+            iuref.name.hash(state);
+            iuref.r#type.hash(state);
+        });
+        self.child.hash(state);
+    }
 }
 
 impl Print {

@@ -27,7 +27,7 @@ use imlab_core::debug_unreachable;
 use prelude::*;
 
 /// Enumeration of all relational algebra operators.
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Hash)]
 pub enum Op {
     /// Join operator for combining data from two inputs
     Join(Join),

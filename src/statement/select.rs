@@ -1,6 +1,7 @@
 //! SELECT statement implementation.
 
 use std::error::Error;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 
 use dlopen2::wrapper::Container;
@@ -48,7 +49,10 @@ impl Statement for SelectStatement {
 
         self.op.as_ref().unwrap().produce(&mut codegen)?;
 
-        self.api = Some(codegen.compile()?);
+        let mut hasher = DefaultHasher::new();
+        self.op.hash(&mut hasher);
+
+        self.api = Some(codegen.compile(hasher.finish())?);
 
         Ok(())
     }

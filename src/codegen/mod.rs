@@ -10,7 +10,10 @@ use std::{
 };
 
 use dlopen2::wrapper::{Container, WrapperApi};
-use imlab_core::{storage::Database, types};
+use imlab_core::{
+    storage::Database,
+    types::{self, value::Value},
+};
 
 use crate::algebra::iu::IURef;
 
@@ -52,7 +55,7 @@ pub struct Codegen {
     // Column declarations
     pub columns: Vec<(String, usize, types::Type)>,
     // Other declarations
-    pub pre: Vec<String>,
+    pub consts: Vec<Value>,
     // Unique number for whatever purpose
     counter: usize,
     // Main
@@ -89,7 +92,7 @@ impl Default for Codegen {
             main: Default::default(),
             tables: Default::default(),
             tempdir: tempdir(),
-            pre: vec![],
+            consts: vec![],
             counter: 0,
             columns: vec![],
         }
@@ -114,6 +117,12 @@ impl Codegen {
         }
     }
 
+    pub fn add_const(&mut self, value: &Value) {
+        if !self.consts.contains(value) {
+            self.consts.push(value.clone());
+        }
+    }
+
     /// Compiles the generated code to an executable function.
     ///
     /// Takes the accumulated code fragments, assembles them into a complete
@@ -123,51 +132,61 @@ impl Codegen {
     /// # Returns
     /// * `Ok(MainFunction)` - Dynamically loaded function ready for execution
     /// * `Err(...)` - Compilation or loading error
-    pub fn compile(&self) -> Result<Container<Api>, Box<dyn Error>> {
+    pub fn compile(&self, hash: u64) -> Result<Container<Api>, Box<dyn Error>> {
         // Make sure tempdir exists
         std::fs::create_dir_all(self.tempdir.parent().unwrap())?;
         // In the future we save queries in different files
-        let file_path = self.tempdir.with_file_name("file.rs");
+        let file_path = self.tempdir.with_file_name(format!("file_{}.rs", hash));
         let lib_path = file_path.with_extension("so");
 
-        // println!("{file_path:?}");
-        let mut file = std::fs::File::create(&file_path)?;
+        println!("{file_path:?}");
+        if !file_path.exists() {
+            let mut file = std::fs::File::create(&file_path)?;
 
-        file.write_fmt(format_args!(
-            "{}{}\n{}\n{}\n{}\nOk(())\n}}\n\n",
-            PRELUDE,
-            self.tables
-                .iter()
-                .map(|t| format!("let table_{t} = db.get_table(\"{t}\")?;\n"))
-                .collect::<String>(),
-            self.columns
-                .iter()
-                .map(|(t, i, typ)| format!("let column_{t}_{i} = table_{t}.cols[{i}].as_{}();\n", typ.type_name()))
-                .collect::<String>(),
-            self.pre.join(""),
-            self.main.join("")
-        ))?;
+            file.write_fmt(format_args!(
+                "{}{}\n{}\n{}\n{}\nOk(())\n}}\n\n",
+                PRELUDE,
+                self.consts
+                    .iter()
+                    .map(|v| format!("let {} = &{};\n", v.const_name(), v.r#gen()))
+                    .collect::<String>(),
+                self.tables
+                    .iter()
+                    .map(|t| format!("let table_{t} = db.get_table(\"{t}\")?;\n"))
+                    .collect::<String>(),
+                self.columns
+                    .iter()
+                    .map(|(t, i, typ)| format!(
+                        "let column_{t}_{i} = table_{t}.cols[{i}].as_{}();\n",
+                        typ.type_name()
+                    ))
+                    .collect::<String>(),
+                self.main.join("")
+            ))?;
+        }
 
-        let status = Command::new("rustc")
-            .args([
-                OsStr::new("-O"),
-                file_path.as_os_str(),
-                OsStr::new("-Awarnings"),
-                OsStr::new("-o"),
-                lib_path.as_os_str(),
-                OsStr::new("--extern"),
-                OsStr::new(concat!(
-                    "imlab_core=",
-                    env!("OUT_DIR"),
-                    "/core/release/libimlab_core.rlib"
-                )),
-                OsStr::new("-C"),
-                OsStr::new("opt-level=3"),
-                OsStr::new("--crate-type=dylib"),
-            ])
-            .status()?;
-        if !status.success() {
-            Err("Query compilation failed")?
+        if !lib_path.exists() {
+            let status = Command::new("rustc")
+                .args([
+                    OsStr::new("-O"),
+                    file_path.as_os_str(),
+                    OsStr::new("-Awarnings"),
+                    OsStr::new("-o"),
+                    lib_path.as_os_str(),
+                    OsStr::new("--extern"),
+                    OsStr::new(concat!(
+                        "imlab_core=",
+                        env!("OUT_DIR"),
+                        "/core/release/libimlab_core.rlib"
+                    )),
+                    OsStr::new("-C"),
+                    OsStr::new("opt-level=3"),
+                    OsStr::new("--crate-type=dylib"),
+                ])
+                .status()?;
+            if !status.success() {
+                Err("Query compilation failed")?
+            }
         }
 
         Ok(unsafe { Container::load(Path::new(&lib_path).canonicalize()?) }?)

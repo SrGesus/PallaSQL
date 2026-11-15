@@ -1,6 +1,7 @@
 //! Expression types for SQL predicates and computations.
 
 use std::error::Error;
+use std::hash::Hash;
 use std::rc::Rc;
 
 use imlab_core::debug_unreachable;
@@ -34,6 +35,27 @@ pub enum Expression {
     Const(Value, Type),
     /// Resolved column reference after semantic analysis
     IURef(IURef),
+}
+
+impl Hash for Expression {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        core::mem::discriminant(self).hash(state);
+        match self {
+            // Non resolved type
+            Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
+            // Resolved type
+            Expression::BinaryExpr(binary_expression) => binary_expression.hash(state),
+            Expression::UnaryExpr(unary_expression) => unary_expression.hash(state),
+            Expression::Operator(op) => op.hash(state),
+            Expression::Const(value, _) => value.hash(state),
+            Expression::IURef(iuref) => {
+                iuref.name.hash(state);
+                iuref.r#type.hash(state);
+            }
+        }
+    }
 }
 
 impl Clone for Expression {
@@ -110,16 +132,8 @@ impl Expression {
             Expression::BinaryExpr(binary_expression) => binary_expression.produce(codegen)?,
             Expression::UnaryExpr(unary_expression) => unary_expression.produce(codegen)?,
             Expression::Const(value, _) => {
-                let value = match value {
-                    Value::Bool(value) => format!("&Bool {{ value: {} }}", value.value),
-                    Value::Integer(value) => format!("&Integer {{ value: {} }}", value.value),
-                    Value::Numeric(value) => format!("&Numeric {{ value: {} }}", value.value),
-                    Value::Text(value) => {
-                        format!("&Text::input(\"{}\", Type::new_text())?", value.as_str())
-                    }
-                    Value::Timestamp(value) => format!("&Timestamp {{ value: {} }}", value.value),
-                };
-                codegen.main.push(value);
+                codegen.add_const(value);
+                codegen.main.push(value.const_name());
             }
             Expression::IURef(iuref) => {
                 codegen.main.push(format!("{}", iuref.as_var()));
@@ -131,7 +145,7 @@ impl Expression {
 }
 
 /// Literal as written in the query, before semantic analysis.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Hash)]
 pub enum Literal {
     /// Integer literal (e.g., 1234)
     Integer(String),
@@ -153,7 +167,7 @@ impl Literal {
 }
 
 /// AST node for column identifiers (e.g., table.column or column).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct ColId {
     /// Table name (empty if not qualified)
     pub table: String,
@@ -165,7 +179,7 @@ pub struct ColId {
 ///
 /// Currently limited to equality for basic WHERE clause support.
 /// Could be extended with arithmetic and comparison operators.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq, Hash)]
 pub enum BinaryOperator {
     /// Equality comparison (=)
     Eq,
@@ -212,7 +226,7 @@ impl BinaryOperator {
 }
 
 /// Binary expression combining two operands with an operator.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct BinaryExpression {
     /// Left operand
     pub l: Expression,
@@ -350,7 +364,7 @@ impl From<BinaryExpression> for Expression {
 }
 
 /// Unary operators supported in expressions.
-#[derive(Copy, Clone, Debug, PartialEq)]
+#[derive(Copy, Clone, Debug, PartialEq, Hash)]
 pub enum UnaryOperator {
     /// -
     Neg,
@@ -385,7 +399,7 @@ impl UnaryOperator {
 }
 
 /// Unary expression one operand with an operator.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Hash)]
 pub struct UnaryExpression {
     /// Binary operator
     pub op: UnaryOperator,
