@@ -147,7 +147,10 @@ mod tests {
     #[test]
     fn test_map_types() {
         let mut builder = LazyMultiMapBuilder::new();
-        builder.insert((), Bool { value: true });
+        builder.insert(
+            ((((((((((((((1),),),),),),),),),),),),),),
+            Bool { value: true },
+        );
     }
 
     #[test]

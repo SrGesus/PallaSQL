@@ -17,16 +17,6 @@ macro_rules! debug_unreachable {
     };
 }
 
-// /// `std::iter::zip()` but for arbitrary number of arguments
-// #[macro_export]
-// macro_rules! zip {
-//     ($x: expr) => ($x);
-//     ($x: expr, $($y: expr), +) => (
-//         $x.zip(
-//             zip!($($y), +))
-//     )
-// }
-
 /// `std::iter::zip()` but for arbitrary number of arguments, like from itertools.
 #[macro_export]
 macro_rules! zip {

@@ -36,7 +36,11 @@ impl Statement for SelectStatement {
         // - Call produce() on root operator to generate code
         // - Compile generated code to shared library
         // - Load the compiled function
-        self.op = Some(std::mem::take(&mut self.op).unwrap().optimize(OptimizerPass::PredicatePushdown));
+        self.op = Some(
+            std::mem::take(&mut self.op)
+                .unwrap()
+                .optimize(OptimizerPass::PredicatePushdown),
+        );
 
         self.op.as_mut().unwrap().prepare(Vec::new().iter())?;
 
@@ -215,6 +219,9 @@ mod tests {
 
         // prepare pushes the selection on f.a into the scan of foo and the join condition into the join
         stmt.prepare(&mut db).unwrap();
-        assert_eq!("Print(Join(Select(TableScan), TableScan))", shape(stmt.op.as_ref().unwrap()));
+        assert_eq!(
+            "Print(Join(Select(TableScan), TableScan))",
+            shape(stmt.op.as_ref().unwrap())
+        );
     }
 }

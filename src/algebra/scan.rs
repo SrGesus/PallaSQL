@@ -76,23 +76,18 @@ impl TableScan {
         codegen.add_table(&self.table);
 
         for (i, iuref) in self.columns.iter().map(move |i| (i, &self.iurefs[*i])) {
-            codegen.frags.push(format!(
-                "let column_{}_{:p} = table_{}.cols[{i}].as_{}();\n",
-                iuref.0.name,
-                iuref.0,
-                self.table,
-                iuref.r#type.type_name()
-            ));
+            codegen.add_col(&self.table, *i, iuref);
         }
 
-        codegen.frags.push(format!(
+        codegen.main.push(format!(
             "for ({}) in zip!({}) {{\n",
             self.required_ius()
                 .map(IURef::as_var)
                 .reduce(|p, n| format!("{p}, {n}"))
                 .ok_or("Attempt to scan but no columns to scan")?,
-            self.required_ius()
-                .map(|iuref| format!("column_{}_{:p}.iter()", iuref.0.name, iuref.0))
+            self.columns
+                .iter()
+                .map(|i| { format!("column_{}_{i}.iter()", self.table) })
                 .reduce(|p, n| format!("{p}, {n}"))
                 .ok_or("Attempt to scan but no columns to scan")?,
         ));
@@ -104,7 +99,7 @@ impl TableScan {
                 .consume(codegen, self.this.unwrap())
         }?;
 
-        codegen.frags.push("}\n".to_string());
+        codegen.main.push("}\n".to_string());
 
         Ok(())
     }

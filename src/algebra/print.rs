@@ -64,7 +64,7 @@ impl Print {
         // ));
 
         codegen
-            .frags
+            .main
             .push(format!("writeln!(out, \"{}\")?;\n", self.names.join(", ")));
 
         self.child.as_ref().unwrap().produce(codegen)?;
@@ -76,7 +76,7 @@ impl Print {
     }
 
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        codegen.frags.push(format!(
+        codegen.main.push(format!(
             "writeln!(out, \"{}\"{})?;\n",
             std::iter::repeat("{}")
                 .take(self.iurefs.len())

@@ -1,5 +1,7 @@
 //! Join operator for combining data from two input streams.
 
+use std::fmt::format;
+use std::rc::Rc;
 use std::{error::Error, ptr::NonNull};
 
 use crate::algebra::select::Select;
@@ -31,7 +33,8 @@ pub enum JoinType {
     /// Cross product
     CrossJoin,
     // Equijoin, vector of build and probe expressions for hashmap
-    EquiJoin(Vec<(Expression, Expression)>),
+    // and required probe iurefs
+    EquiJoin(Vec<(Expression, Expression)>, Vec<IURef>),
 }
 
 impl Default for JoinType {
@@ -78,10 +81,17 @@ impl Join {
         self.this = Some(op);
 
         // required_ius are required_ius + join condition
-        let mut req = match &self.join {
-            JoinType::CrossJoin => vec![],
-            JoinType::EquiJoin(conditions) => {
-                let mut v = vec![];
+        let req = match &mut self.join {
+            JoinType::CrossJoin => required_ius.collect(),
+            JoinType::EquiJoin(conditions, req) => {
+                // Add required_ius to
+                let mut v = required_ius.collect::<Vec<_>>();
+                v.sort_by_key(|iuref| Rc::as_ptr(&iuref.0));
+                v.dedup();
+
+                let left_ius = left_child.ius();
+                req.extend(v.iter().filter(|i| left_ius.contains(i)).copied().cloned());
+
                 for (l, r) in conditions {
                     v.extend(l.required_ius());
                     v.extend(r.required_ius());
@@ -89,7 +99,6 @@ impl Join {
                 v
             }
         };
-        req.extend(required_ius);
 
         left_child.prepare(req.iter().copied())?;
         right_child.prepare(req.iter().copied())?;
@@ -98,7 +107,21 @@ impl Join {
     }
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        self.left_child.as_ref().unwrap().produce(codegen)
+        match &self.join {
+            JoinType::CrossJoin => self.left_child.as_ref().unwrap().produce(codegen),
+            JoinType::EquiJoin(_, _) => {
+                codegen.main.push(format!(
+                    "let mut builder_{:p} = LazyMultiMapBuilder::new();\n",
+                    self.this.unwrap()
+                ));
+                self.left_child.as_ref().unwrap().produce(codegen)?;
+                codegen.main.push(format!(
+                    "let map_{0:p} = builder_{0:p}.finalize();\n",
+                    self.this.unwrap()
+                ));
+                self.right_child.as_ref().unwrap().produce(codegen)
+            }
+        }
     }
 
     pub fn consume(
@@ -110,7 +133,27 @@ impl Join {
         {
             match &self.join {
                 JoinType::CrossJoin => self.right_child.as_ref().unwrap().produce(codegen),
-                JoinType::EquiJoin(items) => todo!(),
+                JoinType::EquiJoin(items, req) => {
+                    codegen
+                        .main
+                        .push(format!("builder_{:p}.insert(", self.this.unwrap()));
+                    // Since tuples with arity > 12 don't implement Hash we will simply
+                    // Nest arity 2 tuples instead
+                    for (build_expr, _) in items {
+                        codegen.main.push("(".to_string());
+                        build_expr.produce(codegen)?;
+                        codegen.main.push(", ".to_string());
+                    }
+                    codegen.main.push(")".repeat(items.len()));
+                    codegen.main.push(format!(
+                        ", ({}));\n",
+                        req.iter()
+                            .map(IURef::as_var)
+                            .reduce(|p, n| format!("{p}, {n}"))
+                            .unwrap_or(",".to_string())
+                    ));
+                    Ok(())
+                }
             }
         } else {
             match &self.join {
@@ -120,7 +163,34 @@ impl Join {
                         .as_ref()
                         .consume(codegen, self.this.unwrap())
                 },
-                JoinType::EquiJoin(items) => todo!(),
+                JoinType::EquiJoin(items, req) => {
+                    codegen.main.push(format!(
+                        "for &({}) in map_{:?}.get(",
+                        req.iter()
+                            .map(IURef::as_var)
+                            .reduce(|p, n| format!("{p}, {n}"))
+                            .unwrap_or(",".to_string()),
+                        self.this.unwrap()
+                    ));
+                    // Since tuples with arity > 12 don't implement Hash we will simply
+                    // Nest arity 2 tuples instead
+                    for (_, probe_expr) in items {
+                        codegen.main.push("(".to_string());
+                        probe_expr.produce(codegen)?;
+                        codegen.main.push(", ".to_string());
+                    }
+                    codegen.main.push(")".repeat(items.len()));
+                    codegen.main.push(") {\n".to_string());
+                    (unsafe {
+                        self.parent
+                            .unwrap()
+                            .as_ref()
+                            .consume(codegen, self.this.unwrap())
+                    })?;
+                    codegen.main.push("}\n".to_string());
+                    Ok(())
+                    // todo!();
+                }
             }
         }
     }
@@ -141,10 +211,10 @@ impl Join {
             JoinType::CrossJoin => match predicate.op {
                 BinaryOperator::And => todo!(),
                 BinaryOperator::Eq => {
-                    self.join = JoinType::EquiJoin(vec![(predicate.l, predicate.r)])
+                    self.join = JoinType::EquiJoin(vec![(predicate.l, predicate.r)], vec![])
                 }
             },
-            JoinType::EquiJoin(iurefs) => {
+            JoinType::EquiJoin(iurefs, _) => {
                 match predicate.op {
                     BinaryOperator::And => todo!(),
                     BinaryOperator::Eq => iurefs.push((predicate.l, predicate.r)),

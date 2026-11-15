@@ -75,13 +75,11 @@ impl Calculate {
     }
 
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        codegen
-            .frags
-            .push(format!("let {} = ", self.iuref.as_var()));
+        codegen.main.push(format!("let {} = ", self.iuref.as_var()));
 
         self.expr.produce(codegen)?;
 
-        codegen.frags.push(";\n".to_string());
+        codegen.main.push(";\n".to_string());
 
         unsafe {
             self.parent

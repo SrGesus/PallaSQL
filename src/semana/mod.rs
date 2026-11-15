@@ -182,7 +182,10 @@ impl SemanticAnalysis<'_> {
         // put print operator on top of the operator tree (using the remaining IUs of the scope)
         let op = Print::new(op, scope.to_iumap()).into();
 
-        Ok(SelectStatement { op: Some(op), api: None })
+        Ok(SelectStatement {
+            op: Some(op),
+            api: None,
+        })
     }
 
     /// Builds relational algebra tree from SELECT statement components.

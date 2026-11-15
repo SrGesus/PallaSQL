@@ -63,11 +63,11 @@ impl Select {
     }
 
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        codegen.frags.push(format!("if (*"));
+        codegen.main.push(format!("if (*"));
 
         self.predicate.as_ref().unwrap().produce(codegen)?;
 
-        codegen.frags.push(").into() {".to_string());
+        codegen.main.push(").into() {".to_string());
 
         unsafe {
             self.parent
@@ -76,7 +76,7 @@ impl Select {
                 .consume(codegen, self.this.unwrap())
         }?;
 
-        codegen.frags.push("}".to_string());
+        codegen.main.push("}".to_string());
 
         Ok(())
     }
@@ -84,13 +84,14 @@ impl Select {
     pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
         match pass {
             OptimizerPass::PredicatePushdown => {
-                self.predicate = self.child
+                self.predicate = self
+                    .child
                     .as_mut()
                     .unwrap()
                     .push_predicate(self.predicate.take().unwrap());
-        
+
                 self.child = Some(self.child.take().unwrap().optimize(pass));
-        
+
                 if self.predicate.is_some() {
                     None
                 } else {
@@ -98,7 +99,7 @@ impl Select {
                     // we must return child
                     Some(self.child.take().unwrap())
                 }
-            },
+            }
         }
     }
 

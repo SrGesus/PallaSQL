@@ -119,10 +119,10 @@ impl Expression {
                     }
                     Value::Timestamp(value) => format!("&Timestamp {{ value: {} }}", value.value),
                 };
-                codegen.frags.push(value);
+                codegen.main.push(value);
             }
             Expression::IURef(iuref) => {
-                codegen.frags.push(format!("{}", iuref.as_var()));
+                codegen.main.push(format!("{}", iuref.as_var()));
             }
             Expression::Operator(op) => op.produce(codegen)?,
         };
@@ -226,18 +226,18 @@ impl BinaryExpression {
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         match self.op {
             BinaryOperator::Eq => {
-                codegen.frags.push("&Bool { value: ".to_string());
+                codegen.main.push("&Bool { value: ".to_string());
                 self.l.produce(codegen)?;
-                codegen.frags.push("==".to_string());
+                codegen.main.push("==".to_string());
                 self.r.produce(codegen)?;
-                codegen.frags.push("}".to_string());
+                codegen.main.push("}".to_string());
             }
             BinaryOperator::And => {
-                codegen.frags.push("&Bool { value: ".to_string());
+                codegen.main.push("&Bool { value: ".to_string());
                 self.l.produce(codegen)?;
-                codegen.frags.push(".value &&".to_string());
+                codegen.main.push(".value &&".to_string());
                 self.r.produce(codegen)?;
-                codegen.frags.push(".value }".to_string());
+                codegen.main.push(".value }".to_string());
             }
         }
         Ok(())
@@ -398,22 +398,22 @@ impl UnaryExpression {
         match self.op {
             UnaryOperator::Neg => match self.expr.result_type().r#type() {
                 Tag::Integer => {
-                    codegen.frags.push("&Integer { value: ".to_string());
+                    codegen.main.push("&Integer { value: ".to_string());
                     self.expr.produce(codegen)?;
-                    codegen.frags.push(".value * -1 }".to_string());
+                    codegen.main.push(".value * -1 }".to_string());
                 }
                 Tag::Numeric => {
-                    codegen.frags.push("&Numeric { value: ".to_string());
+                    codegen.main.push("&Numeric { value: ".to_string());
                     self.expr.produce(codegen)?;
-                    codegen.frags.push(".value * -1 }".to_string());
+                    codegen.main.push(".value * -1 }".to_string());
                 }
                 _ => debug_unreachable!(),
             },
             UnaryOperator::Pos => self.expr.produce(codegen)?,
             UnaryOperator::Cast(to_type) => {
-                codegen.frags.push("&(".to_string());
+                codegen.main.push("&(".to_string());
                 self.expr.produce(codegen)?;
-                codegen.frags.push(format!(
+                codegen.main.push(format!(
                     ").cast_to_{}({}, {})?",
                     to_type.type_name(),
                     self.expr.result_type().r#gen(),

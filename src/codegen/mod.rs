@@ -10,7 +10,9 @@ use std::{
 };
 
 use dlopen2::wrapper::{Container, WrapperApi};
-use imlab_core::storage::Database;
+use imlab_core::{storage::Database, types};
+
+use crate::algebra::iu::IURef;
 
 /// .rlib file in bytes
 // const CORE_LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib"));
@@ -32,6 +34,7 @@ extern crate imlab_core;
 
 use imlab_core::types::prelude::*;
 use imlab_core::storage::Database;
+use imlab_core::utils::lazy_hashmap::*;
 use imlab_core::zip;
 
 #[no_mangle]
@@ -44,10 +47,16 @@ pub fn execute(db: &Database, out: &mut dyn std::io::Write) -> Result<(), Box<dy
 /// the produce/consume model, then compiles the complete code to a shared library
 /// and dynamically loads it for execution.
 pub struct Codegen {
-    // TODO: Fields to store generated code fragments
-    pub frags: Vec<String>,
-    // Tables that have been seen
+    // Table declarations
     pub tables: Vec<String>,
+    // Column declarations
+    pub columns: Vec<(String, usize, types::Type)>,
+    // Other declarations
+    pub pre: Vec<String>,
+    // Unique number for whatever purpose
+    counter: usize,
+    // Main
+    pub main: Vec<String>,
     // Directory for generated queries
     pub tempdir: &'static PathBuf,
 }
@@ -77,17 +86,31 @@ fn tempdir() -> &'static PathBuf {
 impl Default for Codegen {
     fn default() -> Self {
         Self {
-            frags: Default::default(),
+            main: Default::default(),
             tables: Default::default(),
             tempdir: tempdir(),
+            pre: vec![],
+            counter: 0,
+            columns: vec![],
         }
     }
 }
 
 impl Codegen {
+    pub fn uuid(&mut self) -> usize {
+        self.counter += 1;
+        self.counter
+    }
+
     pub fn add_table(&mut self, table: &String) {
         if !self.tables.contains(table) {
             self.tables.push(table.clone());
+        }
+    }
+
+    pub fn add_col(&mut self, table: &String, idx: usize, iuref: &IURef) {
+        if !self.columns.iter().any(|(t, i, _)| t == table && *i == idx) {
+            self.columns.push((table.clone(), idx, iuref.r#type));
         }
     }
 
@@ -111,13 +134,18 @@ impl Codegen {
         let mut file = std::fs::File::create(&file_path)?;
 
         file.write_fmt(format_args!(
-            "{}{}\n{}\nOk(())\n}}\n\n",
+            "{}{}\n{}\n{}\n{}\nOk(())\n}}\n\n",
             PRELUDE,
             self.tables
                 .iter()
                 .map(|t| format!("let table_{t} = db.get_table(\"{t}\")?;\n"))
                 .collect::<String>(),
-            self.frags.join("")
+            self.columns
+                .iter()
+                .map(|(t, i, typ)| format!("let column_{t}_{i} = table_{t}.cols[{i}].as_{}();\n", typ.type_name()))
+                .collect::<String>(),
+            self.pre.join(""),
+            self.main.join("")
         ))?;
 
         let status = Command::new("rustc")
