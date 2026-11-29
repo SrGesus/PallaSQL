@@ -70,28 +70,19 @@ impl Print {
             Err("Attempt to print but no columns to print")?;
         }
 
-        // codegen.frags.push(format!(
-        //     "let mut rows = vec![vec![\"{}\".to_string()]];",
-        //     self.names.join("\".to_string(), \"")
-        // ));
-
         codegen
-            .main
+            .pre_main
             .push(format!("writeln!(out, \"{}\")?;\n", self.names.join(", ")));
 
         self.child.as_ref().unwrap().produce(codegen)?;
 
-        // codegen.frags.push("println!(\"Ending\");".to_owned());
-        // codegen.frags.push("Ok(rows)".to_owned());
-
-        Ok(())
-    }
-
-    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.main.push(format!(
-            "writeln!(out, \"{}\"{})?;\n",
-            std::iter::repeat("{}")
-                .take(self.iurefs.len())
+            ".try_for_each(|({})| out_send.send(format!(\"{}\\n\"{}).into_boxed_str()))?;\n",
+            self.iurefs.iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to scan but no columns to scan")?,
+            std::iter::repeat_n("{}", self.iurefs.len())
                 .collect::<Vec<&str>>()
                 .join(", "),
             self.iurefs
@@ -99,14 +90,18 @@ impl Print {
                 .map(|iu| format!(", VT({}, const {{ {} }})", iu.as_var(), iu.r#type.r#gen()))
                 .collect::<String>()
         ));
-        // codegen.frags.push(format!(
-        //     "rows.push(vec![{}]);",
-        //     self.iurefs
-        //         .iter()
-        //         .map(|iuref| format!("format!(\"{{}}\", VT({}, {}))", iuref.as_var(), iuref.r#type.r#gen()))
-        //         .reduce(|p, n| format!("{p}, {n}"))
-        //         .ok_or("Attempt to print but no columns to print")?
-        // ));
+
+        Ok(())
+    }
+
+    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.main.push(format!(
+            "({})\n",
+            self.iurefs.iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .unwrap_or_default(),
+        ));
         Ok(())
     }
 

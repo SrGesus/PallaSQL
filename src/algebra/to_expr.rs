@@ -6,9 +6,8 @@ use std::ptr::NonNull;
 use crate::algebra::Op;
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
-use crate::parser::expr::Expression;
 
-/// Calculate operator that evaluates an expression
+// Operator that evaluates child into a single expression
 #[derive(Debug, PartialEq)]
 pub struct ToExpr {
     /// Reference to parent operator
@@ -17,15 +16,18 @@ pub struct ToExpr {
     pub this: Option<NonNull<Op>>,
     /// Child operator providing tuples
     pub child: Option<Box<Op>>,
+    /// desired IURef
+    pub iuref: IURef,
 }
 
 impl ToExpr {
     /// Creates a new Select operator with the specified child.
-    pub fn new(child: Box<Op>, expr: Expression, iuref: IURef) -> Self {
+    pub fn new(child: Box<Op>, iuref: IURef) -> Self {
         Self {
             parent: None,
             this: None,
             child: Some(child),
+            iuref,
         }
     }
 }
@@ -36,45 +38,40 @@ impl ToExpr {
 //     }
 // }
 
-// impl ToExpr {
-//     pub fn prepare<'a>(
-//         &'a mut self,
-//         op: NonNull<Op>,
-//         required_ius: impl Iterator<Item = &'a IURef> + Clone,
-//     ) -> Result<(), Box<dyn Error>> {
-//         let child = self.child.as_mut().unwrap();
+impl ToExpr {
+    pub fn prepare<'a>(
+        &'a mut self,
+        op: NonNull<Op>,
+        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+    ) -> Result<(), Box<dyn Error>> {
+        let child = self.child.as_mut().unwrap();
 
-//         child.set_parent(op);
-//         self.this = Some(op);
+        child.set_parent(op);
+        self.this = Some(op);
 
-//         // required_ius are required_ius + ius in select predicate
-//         let mut req = self.expr.required_ius();
-//         req.extend(required_ius);
+        child.prepare(required_ius)?;
+        Ok(())
+    }
 
-//         child.prepare(req.into_iter())?;
-//         Ok(())
-//     }
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.main.push("{\nlet results = ".to_string());
+        self.child.as_ref().unwrap().produce(codegen)?;
+        codegen.main.push(
+            ".take_any(2).collect::<Vec<_>>();
+            match results.as_slice() {
+                [value] => value,
+                _ => panic!(\"More than one row returned by a subquery used as an expression\"),
+            }}"
+            .to_string(),
+        );
+        Ok(())
+    }
 
-//     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-//         self.child.as_ref().unwrap().produce(codegen)
-//     }
+    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.main.push(self.iuref.as_var());
 
-//     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-//         codegen
-//             .frags
-//             .push(format!("let {} = ", self.iuref.as_var()));
+        // ToExpr shouldn't have a parent
 
-//         self.expr.produce(codegen)?;
-
-//         codegen.frags.push(";\n".to_string());
-
-//         unsafe {
-//             self.parent
-//                 .unwrap()
-//                 .as_ref()
-//                 .consume(codegen, self.this.unwrap())
-//         }?;
-
-//         Ok(())
-//     }
-// }
+        Ok(())
+    }
+}

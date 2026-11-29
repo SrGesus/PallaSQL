@@ -1,6 +1,25 @@
+use std::io::IoSlice;
+
 pub mod fx_hash;
 pub mod lazy_hashmap;
 pub mod smallbox;
+
+pub trait Output: std::io::Write {
+    fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<(), String>;
+}
+
+impl<T: std::io::Write> Output for T {
+    fn write_all_vectored(&mut self, mut bufs: &mut [IoSlice<'_>]) -> Result<(), String> {
+        while !bufs.is_empty() {
+            match self.write_vectored(bufs) {
+                Ok(0) => Err("failed to write whole buffer".to_string())?,
+                Ok(n) => IoSlice::advance_slices(&mut bufs, n),
+                Err(e) => Err(e.to_string())?,
+            }
+        }
+        Ok(())
+    }
+}
 
 /// `panic!()` in debug builds, optimization hint in release.
 #[macro_export]

@@ -1,8 +1,5 @@
 use std::{
-    ffi::OsStr,
-    fmt::Debug,
-    path::{Path, PathBuf},
-    process::Command,
+    ffi::OsStr, fmt::Debug, io::Write, path::{Path, PathBuf}, process::Command
 };
 
 use dlopen2::wrapper::Container;
@@ -46,6 +43,11 @@ impl Statement for ExecStatement {
                         env!("OUT_DIR"),
                         "/core/release/libimlab_core.rlib"
                     )),
+                    OsStr::new("-L"),
+                    OsStr::new(concat!(
+                        env!("OUT_DIR"),
+                        "/core/release/deps"
+                    )),
                     OsStr::new("-C"),
                     OsStr::new("opt-level=3"),
                     OsStr::new("--crate-type=dylib"),
@@ -68,10 +70,10 @@ impl Statement for ExecStatement {
     fn execute(
         &mut self,
         db: &mut imlab_core::storage::Database,
-        out: &mut dyn std::io::Write,
+        out: &mut (dyn Write + Send),
     ) -> Result<(), Box<dyn std::error::Error>> {
         match self {
-            ExecStatement::LoadedSharedLibrary(cont) => cont.execute(&db, out)?,
+            ExecStatement::LoadedSharedLibrary(cont) => cont.execute(db, out)?,
             _ => unreachable!(),
         };
 

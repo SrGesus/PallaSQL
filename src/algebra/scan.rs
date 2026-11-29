@@ -5,6 +5,7 @@ use std::hash::Hash;
 use std::ptr::NonNull;
 
 use imlab_core::storage::Table;
+use imlab_core::types::Type;
 
 use crate::algebra::iu::IURef;
 use crate::algebra::{Op, OptimizerPass};
@@ -52,7 +53,7 @@ impl TableScan {
                 .iter()
                 .map(|c| IURef::new(format!("{}_{}", table.id, c.id()), c.r#type()))
                 .collect(),
-            columns: Vec::new(),
+            columns: (0..table.cols.len()).collect(),
         }
     }
 }
@@ -75,34 +76,54 @@ impl TableScan {
         self.columns.sort();
         self.columns.dedup();
 
+        let mut iurefs: Vec<_> = std::mem::take(&mut self.iurefs)
+            .into_iter()
+            .map(Some)
+            .collect();
+        self.iurefs = self
+            .columns
+            .iter()
+            .map(|i| iurefs[*i].take().unwrap())
+            .collect();
+
         self.this = Some(op);
 
         Ok(())
     }
 
-    fn required_ius(&self) -> impl Iterator<Item = &IURef> {
-        self.columns.iter().map(move |i| &self.iurefs[*i])
-    }
+    // pub fn required_ius(&self) -> impl Iterator<Item = &IURef> {
+    //     self.columns.iter().map(move |i| &self.iurefs[*i])
+    // }
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.add_table(&self.table);
 
-        for (i, iuref) in self.columns.iter().map(move |i| (i, &self.iurefs[*i])) {
-            codegen.add_col(&self.table, *i, iuref);
+        for (i, iuref) in self.columns.iter().zip(self.iurefs.iter()) {
+            codegen.add_col(&self.table, *i, iuref.r#type);
         }
 
-        codegen.main.push(format!(
-            "for ({}) in zip!({}) {{\n",
-            self.required_ius()
-                .map(IURef::as_var)
-                .reduce(|p, n| format!("{p}, {n}"))
-                .ok_or("Attempt to scan but no columns to scan")?,
-            self.columns
-                .iter()
-                .map(|i| { format!("column_{}_{i}.iter()", self.table) })
-                .reduce(|p, n| format!("{p}, {n}"))
-                .ok_or("Attempt to scan but no columns to scan")?,
-        ));
+        if self.iurefs.is_empty() {
+            // Type is not used
+            let count = IURef::new(format!("{}_count", self.table), Type::new_bool());
+            codegen.pre_main.push(format!("let {} = table_{}.count();\n", count.as_var(), self.table));
+            codegen
+                .main
+                .push(format!("rayon::iter::repeat_n((), {}).filter_map(move |()| Some({{\n", count.as_var()));
+        } else {
+            codegen.main.push(format!(
+                "zip!({}).filter_map(move |({})| Some({{\n",
+                self.columns
+                    .iter()
+                    .map(|i| { format!("col_{}_{i}.par_iter()", self.table) })
+                    .reduce(|p, n| format!("{p}, {n}"))
+                    .unwrap(),
+                self.iurefs
+                    .iter()
+                    .map(IURef::as_var)
+                    .reduce(|p, n| format!("{p}, {n}"))
+                    .unwrap()
+            ));
+        }
 
         unsafe {
             self.parent
@@ -111,7 +132,7 @@ impl TableScan {
                 .consume(codegen, self.this.unwrap())
         }?;
 
-        codegen.main.push("}\n".to_string());
+        codegen.main.push("\n}))".to_string());
 
         Ok(())
     }

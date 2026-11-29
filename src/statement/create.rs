@@ -22,7 +22,7 @@ impl Statement for CreateStatement {
     }
 
     /// Executes the CREATE TABLE statement.
-    fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    fn execute(&mut self, db: &mut Database, out: &mut (dyn Write + Send)) -> Result<(), Box<dyn Error>> {
         db.create_table(self.table.clone())?;
 
         out.write_all(

@@ -42,7 +42,7 @@ impl Statement for CopyStatement {
     }
 
     /// Executes the COPY statement.
-    fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    fn execute(&mut self, db: &mut Database, out: &mut (dyn Write + Send)) -> Result<(), Box<dyn Error>> {
         let table = db.get_table_mut(&self.table).unwrap();
         let num = table.push_rows(self.file_contents.lines().map(|line| line.mem_split('|')));
 

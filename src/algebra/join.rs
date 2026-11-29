@@ -36,8 +36,9 @@ impl std::hash::Hash for Join {
 
 /// Encodes everything needed to describe the type of the Join.
 /// including conditions etc
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default)]
 pub enum JoinType {
+    #[default]
     /// Cross product
     CrossJoin,
     // Equijoin, vector of build and probe expressions for hashmap
@@ -52,12 +53,6 @@ impl Hash for JoinType {
             JoinType::CrossJoin => (),
             JoinType::EquiJoin(items, _) => items.hash(state),
         }
-    }
-}
-
-impl Default for JoinType {
-    fn default() -> Self {
-        Self::CrossJoin
     }
 }
 
@@ -126,18 +121,24 @@ impl Join {
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         match &self.join {
-            JoinType::CrossJoin => self.left_child.as_ref().unwrap().produce(codegen),
+            JoinType::CrossJoin => {
+                self.left_child.as_ref().unwrap().produce(codegen)?;
+                codegen.main.push(".flatten()\n".to_string());
+                Ok(())
+            }
+
             JoinType::EquiJoin(_, _) => {
+                // A reference so the closure consuming can move in a reference with a
+                // greater life time
                 codegen.main.push(format!(
-                    "let mut builder_{:p} = LazyMultiMapBuilder::new();\n",
+                    "let map_{0:p} = &LazyMultiMap::new(\n",
                     self.this.unwrap()
                 ));
                 self.left_child.as_ref().unwrap().produce(codegen)?;
-                codegen.main.push(format!(
-                    "let map_{0:p} = builder_{0:p}.finalize();\n",
-                    self.this.unwrap()
-                ));
-                self.right_child.as_ref().unwrap().produce(codegen)
+                codegen.main.push(".collect_vec_list());".to_string());
+                self.right_child.as_ref().unwrap().produce(codegen)?;
+                codegen.main.push(".flatten()\n".to_string());
+                Ok(())
             }
         }
     }
@@ -147,14 +148,14 @@ impl Join {
         codegen: &mut Codegen,
         producer: NonNull<Op>,
     ) -> Result<(), Box<dyn Error>> {
-        if self.left_child.as_ref().unwrap().as_ref() as *const Op == producer.as_ptr() as *const Op
-        {
+        if std::ptr::eq(
+            self.left_child.as_ref().unwrap().as_ref(),
+            producer.as_ptr(),
+        ) {
             match &self.join {
                 JoinType::CrossJoin => self.right_child.as_ref().unwrap().produce(codegen),
                 JoinType::EquiJoin(items, req) => {
-                    codegen
-                        .main
-                        .push(format!("builder_{:p}.insert(", self.this.unwrap()));
+                    codegen.main.push("(".to_string());
                     // Since tuples with arity > 12 don't implement Hash we will simply
                     // Nest arity 2 tuples instead
                     for (build_expr, _) in items {
@@ -164,7 +165,7 @@ impl Join {
                     }
                     codegen.main.push(")".repeat(items.len()));
                     codegen.main.push(format!(
-                        ", ({}));\n",
+                        ", ({})).into()\n",
                         req.iter()
                             .map(IURef::as_var)
                             .reduce(|p, n| format!("{p}, {n}"))
@@ -182,14 +183,9 @@ impl Join {
                         .consume(codegen, self.this.unwrap())
                 },
                 JoinType::EquiJoin(items, req) => {
-                    codegen.main.push(format!(
-                        "for &({}) in map_{:?}.get(",
-                        req.iter()
-                            .map(IURef::as_var)
-                            .reduce(|p, n| format!("{p}, {n}"))
-                            .unwrap_or(",".to_string()),
-                        self.this.unwrap()
-                    ));
+                    codegen
+                        .main
+                        .push(format!("map_{:?}.get(", self.this.unwrap()));
                     // Since tuples with arity > 12 don't implement Hash we will simply
                     // Nest arity 2 tuples instead
                     for (_, probe_expr) in items {
@@ -198,14 +194,20 @@ impl Join {
                         codegen.main.push(", ".to_string());
                     }
                     codegen.main.push(")".repeat(items.len()));
-                    codegen.main.push(") {\n".to_string());
+                    codegen.main.push(format!(
+                        ").par_bridge().filter_map(move |&({})| Some({{\n",
+                        req.iter()
+                            .map(IURef::as_var)
+                            .reduce(|p, n| format!("{p}, {n}"))
+                            .unwrap_or(",".to_string()),
+                    ));
                     (unsafe {
                         self.parent
                             .unwrap()
                             .as_ref()
                             .consume(codegen, self.this.unwrap())
                     })?;
-                    codegen.main.push("}\n".to_string());
+                    codegen.main.push("}))\n".to_string());
                     Ok(())
                     // todo!();
                 }

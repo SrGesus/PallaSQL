@@ -41,5 +41,5 @@ pub trait Statement: std::fmt::Debug {
     /// Performs the actual database operation using any code or structures
     /// set up during the prepare phase. For DDL statements like CREATE TABLE,
     /// this modifies the database schema. For DML operations, this manipulates data.
-    fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>>;
+    fn execute(&mut self, db: &mut Database, out: &mut (dyn Write + Send)) -> Result<(), Box<dyn Error>>;
 }

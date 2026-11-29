@@ -67,15 +67,16 @@ impl Select {
     }
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        self.child.as_ref().unwrap().produce(codegen)
+        self.child.as_ref().unwrap().produce(codegen)?;
+        Ok(())
     }
 
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        codegen.main.push(format!("if (*"));
+        codegen.main.push("if !(*".to_string());
 
         self.predicate.as_ref().unwrap().produce(codegen)?;
 
-        codegen.main.push(").into() {".to_string());
+        codegen.main.push(").value { return None; }\n".to_string());
 
         unsafe {
             self.parent
@@ -83,8 +84,6 @@ impl Select {
                 .as_ref()
                 .consume(codegen, self.this.unwrap())
         }?;
-
-        codegen.main.push("}".to_string());
 
         Ok(())
     }

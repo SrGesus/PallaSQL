@@ -25,7 +25,7 @@ impl Statement for DescribeStatement {
     }
 
     /// Executes the CREATE TABLE statement.
-    fn execute(&mut self, db: &mut Database, out: &mut dyn Write) -> Result<(), Box<dyn Error>> {
+    fn execute(&mut self, db: &mut Database, out: &mut (dyn Write + Send)) -> Result<(), Box<dyn Error>> {
         match self {
             DescribeStatement::Tables => {
                 PrettyTable::print(

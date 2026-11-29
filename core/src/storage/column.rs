@@ -2,6 +2,8 @@
 
 use std::{mem::MaybeUninit, ops::Range, slice::SliceIndex};
 
+use rayon::{iter::plumbing::Producer, prelude::*};
+
 use crate::{
     debug_unreachable,
     types::{ToType, prelude::*},
@@ -103,6 +105,117 @@ impl<const LEN: usize, T: TypeTrait> Default for Segment<LEN, T> {
     }
 }
 
+pub struct ColumnIterator<'a, const LEN: usize, T: TypeTrait> {
+    segs: &'a [Segment<LEN, T>],
+    seg_idx: usize,
+    slice_idx: usize,
+    count: usize,
+}
+
+impl<'a, const LEN: usize, T: TypeTrait> Iterator for ColumnIterator<'a, LEN, T> {
+    type Item = &'a T;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        if self.len() == 0 {
+            None
+        } else {
+            let value =
+                Some(unsafe { self.segs[self.seg_idx].items[self.slice_idx].assume_init_ref() });
+            self.slice_idx += 1;
+            if self.slice_idx >= LEN {
+                self.slice_idx = 0;
+                self.seg_idx += 1;
+            }
+            value
+        }
+    }
+}
+
+impl<'a, const LEN: usize, T: TypeTrait> DoubleEndedIterator for ColumnIterator<'a, LEN, T> {
+    fn next_back(&mut self) -> Option<Self::Item> {
+        if self.count > 0 {
+            self.count -= 1;
+            Some(unsafe { self.segs[self.count / LEN].items[self.count % LEN].assume_init_ref() })
+        } else {
+            None
+        }
+    }
+}
+
+impl<'a, const LEN: usize, T: TypeTrait> ExactSizeIterator for ColumnIterator<'a, LEN, T> {
+    fn len(&self) -> usize {
+        self.count - (self.seg_idx * LEN + self.slice_idx)
+    }
+}
+
+
+pub struct ParallelColumnIterator<'a, const LEN: usize, T: TypeTrait>(ColumnIterator<'a, LEN, T>);
+
+impl<'a, const LEN: usize, T: TypeTrait> Producer for ParallelColumnIterator<'a, LEN, T> {
+    type Item = &'a T;
+
+    type IntoIter = ColumnIterator<'a, LEN, T>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0
+    }
+
+    fn split_at(self, index: usize) -> (Self, Self) {
+        assert!(index <= self.len());
+        let slice2_idx = self.0.slice_idx + index;
+        let seg2_idx = self.0.seg_idx + slice2_idx / LEN;
+        let slice2_idx = slice2_idx % LEN;
+        (
+            Self(ColumnIterator {
+                segs: self.0.segs,
+                seg_idx: self.0.seg_idx,
+                slice_idx: self.0.slice_idx,
+                count: (self.0.seg_idx * LEN + self.0.slice_idx) + index,
+            }),
+            Self(ColumnIterator {
+                segs: self.0.segs,
+                seg_idx: seg2_idx,
+                slice_idx: slice2_idx,
+                count: self.0.count,
+            }),
+        )
+    }
+}
+
+impl<'a, const LEN: usize, T: TypeTrait> ParallelIterator for ParallelColumnIterator<'a, LEN, T> {
+    type Item = &'a T;
+
+    fn drive_unindexed<C>(self, consumer: C) -> C::Result
+    where
+        C: rayon::iter::plumbing::UnindexedConsumer<Self::Item>,
+    {
+        rayon::iter::plumbing::bridge(self, consumer)
+    }
+
+    fn opt_len(&self) -> Option<usize> {
+        Some(self.len())
+    }
+}
+
+impl<'a, const LEN: usize, T: TypeTrait> IndexedParallelIterator
+    for ParallelColumnIterator<'a, LEN, T>
+{
+    fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    fn drive<C: rayon::iter::plumbing::Consumer<Self::Item>>(self, consumer: C) -> C::Result {
+        rayon::iter::plumbing::bridge(self, consumer)
+    }
+
+    fn with_producer<CB: rayon::iter::plumbing::ProducerCallback<Self::Item>>(
+        self,
+        callback: CB,
+    ) -> CB::Output {
+        callback.callback(self)
+    }
+}
+
 #[derive(Debug)]
 pub struct ColumnGen<const LEN: usize, T: TypeTrait> {
     // Column name
@@ -136,11 +249,17 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
         }
     }
 
-    pub fn iter(&self) -> impl Iterator<Item = &T> {
-        self.segs
-            .iter()
-            .flat_map(|s| unsafe { s.items.assume_init_ref() })
-            .take(self.count)
+    pub fn iter(&self) -> ColumnIterator<'_, LEN, T> {
+        ColumnIterator {
+            segs: &self.segs,
+            seg_idx: 0,
+            slice_idx: 0,
+            count: self.count,
+        }
+    }
+
+    pub fn par_iter(&self) -> ParallelColumnIterator<'_, LEN, T> {
+        ParallelColumnIterator(self.iter())
     }
 
     pub fn iter_range(&self, range: Range<usize>) -> impl Iterator<Item = &T> {
@@ -178,8 +297,6 @@ impl<const LEN: usize, T: TypeTrait> ColumnGen<LEN, T> {
     }
 
     pub fn push(&mut self, mut values: impl ExactSizeIterator<Item = T>) {
-        // println!("We have {} segs and need {}", self.segs.len(), (self.count + values.len()) / LEN);
-        // println!("Adding {}", seg_needed);
         self.reserve((self.count + values.len()) / LEN + 1);
 
         while values.len() > 0 {
@@ -439,13 +556,45 @@ mod tests {
     fn test_push() {
         let mut col = ColumnGen::<50, Text>::new("column".to_owned(), Type::new_text());
 
-        col.push(std::iter::repeat_n(
+        let repeat: Vec<_> = std::iter::repeat_n(
             Text::input("HARO EVERYNYAN!", Type::new_text()).unwrap(),
             90,
-        ));
+        )
+        .collect();
+        col.push(repeat.clone().into_iter());
 
         assert_eq!(90, col.count);
+        assert_eq!(90, col.iter().len());
         assert!(col.iter().all(|i| i.as_str() == "HARO EVERYNYAN!"));
+        assert!(col.iter().rev().all(|i| i.as_str() == "HARO EVERYNYAN!"));
+        assert_eq!(
+            repeat.iter().collect::<Vec<_>>(),
+            col.iter().collect::<Vec<_>>()
+        );
         drop(col);
+    }
+
+    #[test]
+    fn test_split_at() {
+        let mut col = ColumnGen::<50, Integer>::new("column".to_owned(), Type::new_integer());
+
+        let repeat: Vec<_> = (0..90).map(|i| Integer { value: i }).collect();
+
+        col.push(repeat.clone().into_iter());
+
+        assert_eq!((0..10).collect::<Vec<_>>(), col.par_iter().split_at(10).0.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((10..90).collect::<Vec<_>>(), col.par_iter().split_at(10).1.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..0).collect::<Vec<_>>(), col.par_iter().split_at(90).1.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..90).collect::<Vec<_>>(), col.par_iter().split_at(90).0.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..1).collect::<Vec<_>>(), col.par_iter().split_at(1).0.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((1..90).collect::<Vec<_>>(), col.par_iter().split_at(1).1.0.map(|i| i.value).collect::<Vec<_>>());
+
+        assert_eq!((0..10).collect::<Vec<_>>(), col.par_iter().split_at(10).0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((10..90).collect::<Vec<_>>(), col.par_iter().split_at(10).1.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..0).collect::<Vec<_>>(), col.par_iter().split_at(90).1.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..90).collect::<Vec<_>>(), col.par_iter().split_at(90).0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((0..1).collect::<Vec<_>>(), col.par_iter().split_at(1).0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!((1..90).collect::<Vec<_>>(), col.par_iter().split_at(1).1.map(|i| i.value).collect::<Vec<_>>());
+
     }
 }

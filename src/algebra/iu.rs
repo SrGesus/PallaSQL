@@ -69,10 +69,10 @@ impl IURef {
         Self(Rc::new(IU {
             name: name
                 .chars()
-                .filter(|c| {
-                    ('a'..'z').contains(c)
-                        || ('A'..'Z').contains(c)
-                        || ('0'..'9').contains(c)
+                .filter(|c: &char| {
+                    c.is_ascii_lowercase()
+                        || c.is_ascii_uppercase()
+                        || c.is_ascii_digit()
                         || *c == '_'
                 })
                 .collect(),

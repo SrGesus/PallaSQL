@@ -9,7 +9,7 @@ pub mod join;
 pub mod print;
 pub mod scan;
 pub mod select;
-// pub mod to_expr;
+pub mod to_expr;
 
 use std::{error::Error, ptr::NonNull};
 

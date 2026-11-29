@@ -136,7 +136,7 @@ impl Expression {
                 codegen.main.push(value.const_name());
             }
             Expression::IURef(iuref) => {
-                codegen.main.push(format!("{}", iuref.as_var()));
+                codegen.main.push(iuref.as_var().to_string());
             }
             Expression::Operator(op) => op.produce(codegen)?,
         };

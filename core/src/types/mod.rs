@@ -59,7 +59,7 @@ pub enum Tag {
     VarChar,
 }
 
-pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd + Debug {
+pub trait TypeTrait: Clone + Hash + Eq + PartialEq + Ord + PartialOrd + Debug + Sync + Send {
     /// Parses a string into the Type
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>>;
 

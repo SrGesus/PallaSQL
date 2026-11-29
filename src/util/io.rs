@@ -2,6 +2,9 @@ use std::{cmp::max, error::Error, io::Write, iter::zip};
 
 use crossterm::style::Stylize;
 
+
+pub trait SendWriter: std::io::Write + Send + Clone {}
+
 /// Pretty Table to print query results
 pub struct PrettyTable;
 
