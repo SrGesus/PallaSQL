@@ -1,14 +1,14 @@
-use std::io::IoSlice;
+use std::{io::IoSlice, sync::mpsc, thread::JoinHandle};
 
 pub mod fx_hash;
 pub mod lazy_hashmap;
 pub mod smallbox;
 
-pub trait Output: std::io::Write {
+pub trait Output: Send {
     fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<(), String>;
 }
 
-impl<T: std::io::Write> Output for T {
+impl<T: std::io::Write + Send> Output for T {
     fn write_all_vectored(&mut self, mut bufs: &mut [IoSlice<'_>]) -> Result<(), String> {
         while !bufs.is_empty() {
             match self.write_vectored(bufs) {
@@ -19,6 +19,34 @@ impl<T: std::io::Write> Output for T {
         }
         Ok(())
     }
+}
+
+pub fn spawn_print_thread(
+    mut out: &'static mut (dyn std::io::Write + Send),
+) -> (mpsc::Sender<Box<str>>, JoinHandle<Result<(), String>>) {
+    let (out_send, out_recv) = std::sync::mpsc::channel::<Box<str>>();
+
+    let handle = std::thread::spawn(move || {
+        let mut buf = Vec::with_capacity(1024);
+        while let Ok(first) = out_recv.recv() {
+            buf.clear();
+            buf.push(first);
+            for another in out_recv.try_iter().take(1023) {
+                buf.push(another);
+            }
+            Output::write_all_vectored(
+                &mut out,
+                &mut buf
+                    .iter()
+                    .map(|b| IoSlice::new(b.as_bytes()))
+                    .collect::<Box<_>>(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok::<(), String>(())
+    });
+
+    (out_send, handle)
 }
 
 /// `panic!()` in debug builds, optimization hint in release.

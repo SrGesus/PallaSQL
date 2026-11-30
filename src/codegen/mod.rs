@@ -15,6 +15,8 @@ use imlab_core::{
     types::{self, Type, value::Value},
 };
 
+use crate::algebra::iu::IURef;
+
 // /// .rlib file in bytes
 // const CORE_LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib"));
 
@@ -49,6 +51,7 @@ use imlab_core::types::prelude::*;
 use imlab_core::storage::Database;
 use imlab_core::utils::lazy_hashmap::*;
 use imlab_core::utils::Output;
+use imlab_core::utils::spawn_print_thread;
 use imlab_core::zip;
 
 #[no_mangle]
@@ -57,25 +60,14 @@ pub fn execute(db: &Database, mut out: &'static mut (dyn std::io::Write + Send))
 ";
 
 const PRINT_THREAD: &str = "
-let (out_send, out_recv) = std::sync::mpsc::channel::<Box<str>>();
-
-let handle = std::thread::spawn(move || {
-    let mut buf = Vec::with_capacity(1024);
-    while let Ok(first) = out_recv.recv() {
-        buf.clear();
-        buf.push(first);
-        for another in out_recv.try_iter().take(1023) {
-            buf.push(another);
-        }
-        out.write_all_vectored(&mut buf
-            .iter()
-            .map(|b| IoSlice::new(b.as_bytes()))
-            .collect::<Box<_>>()).map_err(|e| e.to_string())?;
-    }
-    Ok::<(), String>(())
-});
+let (out_send, handle) = spawn_print_thread(out);
 
 ";
+
+pub struct Pipeline {
+    // Whether each iuref is a reference
+    pub produces: Vec<(IURef, bool)>,
+}
 
 /// Code generator that builds executable Rust code from relational algebra trees.
 ///

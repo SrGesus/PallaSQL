@@ -447,10 +447,10 @@ impl UnaryExpression {
             },
             UnaryOperator::Pos => self.expr.produce(codegen)?,
             UnaryOperator::Cast(to_type) => {
-                codegen.main.push("&(".to_string());
+                codegen.main.push("(&(".to_string());
                 self.expr.produce(codegen)?;
                 codegen.main.push(format!(
-                    ").cast_to_{}({}, {}).unwrap()",
+                    ").cast_to_{}({}, {}).unwrap())",
                     to_type.type_name(),
                     self.expr.result_type().r#gen(),
                     to_type.r#gen()

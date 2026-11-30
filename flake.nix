@@ -28,7 +28,6 @@
               rust-lang.rust-analyzer
               jnoortheen.nix-ide
               daohong-emilio.yash
-
             ])
             ;
         };
