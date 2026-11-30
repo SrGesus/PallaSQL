@@ -70,6 +70,8 @@ impl Calculate {
         child.set_parent(op);
         self.this = Some(op);
 
+        self.expr.prepare()?;
+
         // required_ius are required_ius + ius in select predicate
         let mut req = self.expr.required_ius();
         req.extend(required_ius);

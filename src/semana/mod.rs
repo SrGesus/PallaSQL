@@ -24,6 +24,7 @@ use crate::algebra::prelude::Calculate;
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::algebra::select::Select;
+use crate::algebra::to_expr::ToExpr;
 use crate::parser::ast;
 use crate::parser::expr::*;
 use crate::semana::scope::{IUMap, Scope};
@@ -377,11 +378,13 @@ impl SemanticAnalysis<'_> {
                 // not sure. Probably yes since we will just use resulting op instead of
                 // Map
                 let mut subquery_scope = scope.clone();
-                let _op = self.analyze_select(query, &mut subquery_scope)?;
+                let op = self.analyze_select(query, &mut subquery_scope)?;
+                let iuref = match subquery_scope.to_iumap() {
+                    iumaps if iumaps.len() == 1 => iumaps.into_iter().next().unwrap().iu,
+                    _ => Err("More than one column returned by a subquery used as an expression")?,
+                };
 
-                // Subquery in WHERE and SELECT not implemented
-                // and yet not sure if i will implement it
-                unimplemented!("subquery expression in WHERE or SELECT")
+                Expression::Operator(ToExpr::new(op, iuref).into())
             }
             // Expression already has been analyzed before so simply do nothing
             Expression::Const(_, _) | Expression::IURef(_) | Expression::Operator(_) => expr,

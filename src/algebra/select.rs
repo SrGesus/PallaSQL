@@ -58,6 +58,8 @@ impl Select {
         child.set_parent(op);
         self.this = Some(op);
 
+        self.predicate.as_mut().unwrap().prepare()?;
+
         // required_ius are required_ius + ius in select predicate
         let mut req = self.predicate.as_ref().unwrap().required_ius();
         req.extend(required_ius);

@@ -76,6 +76,7 @@ impl TableScan {
         self.columns.sort();
         self.columns.dedup();
 
+
         let mut iurefs: Vec<_> = std::mem::take(&mut self.iurefs)
             .into_iter()
             .map(Some)

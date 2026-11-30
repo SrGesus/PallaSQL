@@ -20,6 +20,7 @@ pub mod prelude {
     pub use crate::algebra::print::Print;
     pub use crate::algebra::scan::TableScan;
     pub use crate::algebra::select::Select;
+    pub use crate::algebra::to_expr::ToExpr;
 }
 
 use crate::{codegen::Codegen, parser::expr::Expression};
@@ -39,6 +40,8 @@ pub enum Op {
     TableScan(TableScan),
     /// Calculate operator that evaluates an expression
     Calculate(Calculate),
+    /// Operator that evaluates child into a single expression
+    ToExpr(ToExpr)
 }
 
 #[derive(PartialEq, Clone)]
@@ -61,6 +64,7 @@ impl Op {
             Op::Select(select) => select.parent = Some(parent),
             Op::TableScan(table_scan) => table_scan.parent = Some(parent),
             Op::Calculate(calculate) => calculate.parent = Some(parent),
+            Op::ToExpr(_) => unreachable!(),
         }
     }
 
@@ -81,6 +85,7 @@ impl Op {
             Op::Select(select) => select.child.as_mut().unwrap().set_parent(parent),
             Op::TableScan(_) => (),
             Op::Calculate(calculate) => calculate.child.as_mut().unwrap().set_parent(parent),
+            Op::ToExpr(to_expr) => to_expr.child.as_mut().unwrap().set_parent(parent),
         }
     }
 
@@ -91,6 +96,7 @@ impl Op {
             Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
             Op::Calculate(calculate) => &calculate.iurefs,
+            Op::ToExpr(_) => &[],
         }
     }
 
@@ -106,6 +112,7 @@ impl Op {
             Op::Select(op) => op.prepare(self_ptr, required_ius),
             Op::TableScan(op) => op.prepare(self_ptr, required_ius),
             Op::Calculate(op) => op.prepare(self_ptr, required_ius),
+            Op::ToExpr(to_expr) => to_expr.prepare(self_ptr, required_ius),
         }
     }
 
@@ -117,6 +124,7 @@ impl Op {
             Op::Select(op) => op.produce(codegen),
             Op::TableScan(op) => op.produce(codegen),
             Op::Calculate(op) => op.produce(codegen),
+            Op::ToExpr(op) => op.produce(codegen),
         }
     }
 
@@ -133,6 +141,7 @@ impl Op {
             Op::Select(op) => op.consume(codegen),
             Op::TableScan(_) => debug_unreachable!(),
             Op::Calculate(op) => op.consume(codegen),
+            Op::ToExpr(op) => op.consume(codegen),
         }
     }
 
@@ -149,6 +158,7 @@ impl Op {
             Op::Select(select) => select.optimize(pass),
             Op::TableScan(table_scan) => table_scan.optimize(pass),
             Op::Calculate(calculate) => calculate.optimize(pass),
+            Op::ToExpr(to_expr) => to_expr.optimize(pass),
         }
         .unwrap_or(self)
     }
@@ -161,13 +171,13 @@ impl Op {
             Op::Select(select) => select.push_predicate(predicate),
             Op::TableScan(_) => Some(predicate),
             Op::Calculate(calculate) => calculate.push_predicate(predicate),
+            Op::ToExpr(_) => unreachable!(),
         }
     }
 }
 
 /// Returns the structure of an operator tree, e.g., `Print(Join(Select(TableScan), TableScan))`, for tests.
-#[cfg(test)]
-pub(crate) fn shape(op: &Op) -> String {
+pub fn shape(op: &Op) -> String {
     match op {
         Op::Join(j) => format!(
             "Join({}, {})",
@@ -178,5 +188,6 @@ pub(crate) fn shape(op: &Op) -> String {
         Op::Select(s) => format!("Select({})", shape(&s.child.as_ref().unwrap())),
         Op::TableScan(_) => "TableScan".to_string(),
         Op::Calculate(c) => format!("Calculate({})", shape(&c.child.as_ref().unwrap())),
+        Op::ToExpr(e) => format!("ToExpr({})", shape(&e.child.as_ref().unwrap())),
     }
 }

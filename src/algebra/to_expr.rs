@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::Op;
+use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
 use crate::codegen::Codegen;
 
@@ -20,6 +20,18 @@ pub struct ToExpr {
     pub iuref: IURef,
 }
 
+impl std::hash::Hash for ToExpr {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.child.hash(state);
+    }
+}
+
+impl From<ToExpr> for Box<Op> {
+    fn from(value: ToExpr) -> Self {
+        Op::ToExpr(value).boxed()
+    }
+}
+
 impl ToExpr {
     /// Creates a new Select operator with the specified child.
     pub fn new(child: Box<Op>, iuref: IURef) -> Self {
@@ -30,26 +42,18 @@ impl ToExpr {
             iuref,
         }
     }
-}
 
-// impl From<ToExpr> for Box<Op> {
-//     fn from(value: ToExpr) -> Self {
-//         Op::Calculate(value).boxed()
-//     }
-// }
-
-impl ToExpr {
     pub fn prepare<'a>(
         &'a mut self,
         op: NonNull<Op>,
-        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+        _: impl Iterator<Item = &'a IURef> + Clone,
     ) -> Result<(), Box<dyn Error>> {
         let child = self.child.as_mut().unwrap();
 
         child.set_parent(op);
         self.this = Some(op);
 
-        child.prepare(required_ius)?;
+        child.prepare(std::iter::once(&self.iuref))?;
         Ok(())
     }
 
@@ -58,13 +62,22 @@ impl ToExpr {
         self.child.as_ref().unwrap().produce(codegen)?;
         codegen.main.push(
             ".take_any(2).collect::<Vec<_>>();
-            match results.as_slice() {
-                [value] => value,
+            &match results.as_slice() {
+                [value] => value.clone(),
                 _ => panic!(\"More than one row returned by a subquery used as an expression\"),
             }}"
             .to_string(),
         );
         Ok(())
+    }
+
+    pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
+        match pass {
+            OptimizerPass::PredicatePushdown => {
+                self.child = Some(self.child.take().unwrap().optimize(pass));
+                None
+            }
+        }
     }
 
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {

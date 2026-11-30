@@ -79,11 +79,27 @@ impl Expression {
                 unreachable!()
             }
             Expression::IURef(iuref) => iuref.clone(),
-            Expression::Operator(_) => unimplemented!("Subquery expression"),
+            // Expression::Operator(op) => unimplemented!("Subquery expression"),
             _ => IURef(Rc::new(IU {
                 name: "expr".to_string(),
                 r#type: self.result_type(),
             })),
+        }
+    }
+
+    pub fn prepare(&mut self) -> Result<(), Box<dyn Error>> {
+        match self {
+            // Non resolved type
+            Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
+            Expression::Operator(op) => op.prepare([].iter()),
+            Expression::BinaryExpr(binary_expression) => {
+                binary_expression.l.prepare()?;
+                binary_expression.r.prepare()
+            }
+            Expression::UnaryExpr(unary_expression) => unary_expression.expr.prepare(),
+            Expression::Const(_, _) | Expression::IURef(_) => Ok(()),
         }
     }
 
@@ -100,7 +116,13 @@ impl Expression {
             Expression::UnaryExpr(unary_expression) => unary_expression.result_type(),
             Expression::Const(_, r#type) => *r#type,
             Expression::IURef(iuref) => iuref.r#type,
-            Expression::Operator(_) => todo!(),
+            Expression::Operator(op) => {
+                if let Op::ToExpr(to_expr) = &**op {
+                    to_expr.iuref.r#type
+                } else {
+                    unreachable!()
+                }
+            }
         }
     }
 
@@ -428,7 +450,7 @@ impl UnaryExpression {
                 codegen.main.push("&(".to_string());
                 self.expr.produce(codegen)?;
                 codegen.main.push(format!(
-                    ").cast_to_{}({}, {})?",
+                    ").cast_to_{}({}, {}).unwrap()",
                     to_type.type_name(),
                     self.expr.result_type().r#gen(),
                     to_type.r#gen()
