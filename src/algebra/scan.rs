@@ -91,10 +91,6 @@ impl TableScan {
         Ok(())
     }
 
-    // pub fn required_ius(&self) -> impl Iterator<Item = &IURef> {
-    //     self.columns.iter().map(move |i| &self.iurefs[*i])
-    // }
-
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.add_table(&self.table);
 

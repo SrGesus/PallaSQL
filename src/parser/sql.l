@@ -25,6 +25,11 @@
 (?i:from) "FROM"
 (?i:where) "WHERE"
 (?i:as) "AS"
+(?i:limit) "LIMIT"
+(?i:order) "ORDER"
+(?i:by) "BY"
+(?i:asc) "ASC"
+(?i:desc) "DESC"
 
 
 (?i:bool) "BOOL"

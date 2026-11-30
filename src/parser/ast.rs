@@ -164,6 +164,14 @@ pub struct Query {
     pub from: Vec<(QueryFrom, String)>,
     /// WHERE clause conditions
     pub r#where: Option<Box<Expression>>,
+    /// ORDER BY clause columns and order
+    pub order: Vec<(ColId, Order)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Hash)]
+pub enum Order {
+    Asc,
+    Desc
 }
 
 #[derive(Debug, Clone, PartialEq, Hash)]
@@ -173,4 +181,4 @@ pub enum QueryFrom {
 }
 
 /// AST node for binary expressions.
-use crate::parser::expr::Expression;
+use crate::parser::expr::{ColId, Expression};

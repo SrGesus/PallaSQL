@@ -51,25 +51,49 @@ Query -> Result<Query, Box<dyn Error>>:
         targets: $2?,
         from: vec![],
         r#where: None,
+        order: vec![],
       })
     }
   }
-  | 'SELECT' QuerySelect 'FROM' QueryFromList
+  | 'SELECT' QuerySelect 'FROM' QueryFromList OptionalOrderBy
     {
       Ok(Query {
         targets: $2?,
         from: $4?,
         r#where: None,
+        order: $5?,
       })
     }
-  | 'SELECT' QuerySelect 'FROM' QueryFromList 'WHERE' Expression
+  | 'SELECT' QuerySelect 'FROM' QueryFromList 'WHERE' Expression OptionalOrderBy
     {
       Ok(Query {
         targets: $2?,
         from: $4?,
         r#where: Some(Box::new($6?)),
+        order: $7?,
       })
     }
+  ;
+
+OptionalOrderBy -> Result<Vec<(ColId, Order)>, Box<dyn Error>>:
+  'ORDER' 'BY' OrderByList { Ok($3?) }
+  | %empty { Ok(vec![]) }
+  ;
+
+OrderByList -> Result<Vec<(ColId, Order)>, Box<dyn Error>>:
+  ColId Order { Ok(vec![($1?, $2)]) }
+  | OrderByList ',' ColId Order
+    { 
+      let mut cols = $1?;
+      cols.push(($3?, $4));
+      Ok(cols)
+    }
+  ;
+
+Order -> Order:
+  'ASC' { Order::Asc }
+  | 'DESC' { Order::Desc }
+  | %empty { Order::Asc }
   ;
 
 QuerySelect -> Result<Vec<(Expression, String)>, Box<dyn Error>>:

@@ -150,6 +150,7 @@ mod tests {
                 .collect(),
             from,
             r#where: r#where,
+            order: vec![],
         })
     }
 
