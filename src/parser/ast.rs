@@ -172,7 +172,7 @@ pub struct Query {
 #[derive(Debug, Clone, PartialEq, Hash)]
 pub enum Order {
     Asc,
-    Desc
+    Desc,
 }
 
 #[derive(Debug, Clone, PartialEq, Hash)]

@@ -101,7 +101,7 @@ impl Join {
                     l.prepare()?;
                     r.prepare()?;
                 }
-                
+
                 // Add required_ius to
                 let mut v = required_ius.collect::<Vec<_>>();
                 v.sort_by_key(|iuref| Rc::as_ptr(&iuref.0));

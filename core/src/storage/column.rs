@@ -148,7 +148,6 @@ impl<'a, const LEN: usize, T: TypeTrait> ExactSizeIterator for ColumnIterator<'a
     }
 }
 
-
 pub struct ParallelColumnIterator<'a, const LEN: usize, T: TypeTrait>(ColumnIterator<'a, LEN, T>);
 
 impl<'a, const LEN: usize, T: TypeTrait> Producer for ParallelColumnIterator<'a, LEN, T> {
@@ -582,19 +581,108 @@ mod tests {
 
         col.push(repeat.clone().into_iter());
 
-        assert_eq!((0..10).collect::<Vec<_>>(), col.par_iter().split_at(10).0.0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((10..90).collect::<Vec<_>>(), col.par_iter().split_at(10).1.0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..0).collect::<Vec<_>>(), col.par_iter().split_at(90).1.0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..90).collect::<Vec<_>>(), col.par_iter().split_at(90).0.0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..1).collect::<Vec<_>>(), col.par_iter().split_at(1).0.0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((1..90).collect::<Vec<_>>(), col.par_iter().split_at(1).1.0.map(|i| i.value).collect::<Vec<_>>());
+        assert_eq!(
+            (0..10).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(10)
+                .0
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (10..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(10)
+                .1
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..0).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(90)
+                .1
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(90)
+                .0
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..1).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(1)
+                .0
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (1..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(1)
+                .1
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
 
-        assert_eq!((0..10).collect::<Vec<_>>(), col.par_iter().split_at(10).0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((10..90).collect::<Vec<_>>(), col.par_iter().split_at(10).1.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..0).collect::<Vec<_>>(), col.par_iter().split_at(90).1.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..90).collect::<Vec<_>>(), col.par_iter().split_at(90).0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((0..1).collect::<Vec<_>>(), col.par_iter().split_at(1).0.map(|i| i.value).collect::<Vec<_>>());
-        assert_eq!((1..90).collect::<Vec<_>>(), col.par_iter().split_at(1).1.map(|i| i.value).collect::<Vec<_>>());
-
+        assert_eq!(
+            (0..10).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(10)
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (10..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(10)
+                .1
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..0).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(90)
+                .1
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(90)
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (0..1).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(1)
+                .0
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(
+            (1..90).collect::<Vec<_>>(),
+            col.par_iter()
+                .split_at(1)
+                .1
+                .map(|i| i.value)
+                .collect::<Vec<_>>()
+        );
     }
 }

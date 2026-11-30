@@ -58,7 +58,11 @@ impl Statement for SelectStatement {
     }
 
     /// Executes the SELECT statement.
-    fn execute(&mut self, db: &mut Database, out: &mut (dyn Write + Send)) -> Result<(), Box<dyn Error>> {
+    fn execute(
+        &mut self,
+        db: &mut Database,
+        out: &mut (dyn Write + Send),
+    ) -> Result<(), Box<dyn Error>> {
         self.api
             .as_ref()
             .ok_or("SelectStatement executed without prepare")?

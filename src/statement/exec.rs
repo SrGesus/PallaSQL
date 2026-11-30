@@ -1,5 +1,9 @@
 use std::{
-    ffi::OsStr, fmt::Debug, io::Write, path::{Path, PathBuf}, process::Command
+    ffi::OsStr,
+    fmt::Debug,
+    io::Write,
+    path::{Path, PathBuf},
+    process::Command,
 };
 
 use dlopen2::wrapper::Container;
@@ -44,10 +48,7 @@ impl Statement for ExecStatement {
                         "/core/release/libimlab_core.rlib"
                     )),
                     OsStr::new("-L"),
-                    OsStr::new(concat!(
-                        env!("OUT_DIR"),
-                        "/core/release/deps"
-                    )),
+                    OsStr::new(concat!(env!("OUT_DIR"), "/core/release/deps")),
                     OsStr::new("-C"),
                     OsStr::new("opt-level=3"),
                     OsStr::new("--crate-type=dylib"),

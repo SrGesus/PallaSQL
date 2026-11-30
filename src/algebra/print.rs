@@ -78,7 +78,8 @@ impl Print {
 
         codegen.main.push(format!(
             ".try_for_each(|({})| out_send.send(format!(\"{}\\n\"{}).into_boxed_str()))?;\n",
-            self.iurefs.iter()
+            self.iurefs
+                .iter()
                 .map(IURef::as_var)
                 .reduce(|p, n| format!("{p}, {n}"))
                 .ok_or("Attempt to scan but no columns to scan")?,
@@ -97,7 +98,8 @@ impl Print {
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.main.push(format!(
             "({})\n",
-            self.iurefs.iter()
+            self.iurefs
+                .iter()
                 .map(IURef::as_var)
                 .reduce(|p, n| format!("{p}, {n}"))
                 .unwrap_or_default(),

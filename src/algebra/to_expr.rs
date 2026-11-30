@@ -3,8 +3,8 @@
 use std::error::Error;
 use std::ptr::NonNull;
 
-use crate::algebra::{Op, OptimizerPass};
 use crate::algebra::iu::IURef;
+use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::Codegen;
 
 // Operator that evaluates child into a single expression

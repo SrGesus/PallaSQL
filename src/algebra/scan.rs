@@ -76,7 +76,6 @@ impl TableScan {
         self.columns.sort();
         self.columns.dedup();
 
-
         let mut iurefs: Vec<_> = std::mem::take(&mut self.iurefs)
             .into_iter()
             .map(Some)
@@ -102,10 +101,15 @@ impl TableScan {
         if self.iurefs.is_empty() {
             // Type is not used
             let count = IURef::new(format!("{}_count", self.table), Type::new_bool());
-            codegen.pre_main.push(format!("let {} = table_{}.count();\n", count.as_var(), self.table));
-            codegen
-                .main
-                .push(format!("rayon::iter::repeat_n((), {}).filter_map(move |()| Some({{\n", count.as_var()));
+            codegen.pre_main.push(format!(
+                "let {} = table_{}.count();\n",
+                count.as_var(),
+                self.table
+            ));
+            codegen.main.push(format!(
+                "rayon::iter::repeat_n((), {}).filter_map(move |()| Some({{\n",
+                count.as_var()
+            ));
         } else {
             codegen.main.push(format!(
                 "zip!({}).filter_map(move |({})| Some({{\n",

@@ -41,7 +41,7 @@ pub enum Op {
     /// Calculate operator that evaluates an expression
     Calculate(Calculate),
     /// Operator that evaluates child into a single expression
-    ToExpr(ToExpr)
+    ToExpr(ToExpr),
 }
 
 #[derive(PartialEq, Clone)]

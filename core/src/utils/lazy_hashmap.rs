@@ -192,7 +192,8 @@ mod tests {
     #[test]
     fn test_map() {
         let map = LazyMultiMap::new(
-            (0..100).step_by(2)
+            (0..100)
+                .step_by(2)
                 .map(|key| (key, key + 1).into())
                 .par_bridge()
                 .collect_vec_list(),
@@ -205,14 +206,19 @@ mod tests {
         for key in (1..100).step_by(2) {
             assert_eq!(map.get(key).count(), 0);
         }
-    
+
         assert_eq!(map.get(-1).count(), 0);
         assert_eq!(map.get(1000).count(), 0);
     }
 
     #[test]
     fn test_map_duplicates() {
-        let map = LazyMultiMap::new((0..1000).map(|val| (val % 10, val).into()).par_bridge().collect_vec_list());
+        let map = LazyMultiMap::new(
+            (0..1000)
+                .map(|val| (val % 10, val).into())
+                .par_bridge()
+                .collect_vec_list(),
+        );
 
         // all values of a key are found, in any order
         for key in 0..10 {
