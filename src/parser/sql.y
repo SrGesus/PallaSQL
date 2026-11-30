@@ -52,27 +52,35 @@ Query -> Result<Query, Box<dyn Error>>:
         from: vec![],
         r#where: None,
         order: vec![],
+        limit: 0,
       })
     }
   }
-  | 'SELECT' QuerySelect 'FROM' QueryFromList OptionalOrderBy
+  | 'SELECT' QuerySelect 'FROM' QueryFromList OptionalOrderBy OptionalLimit
     {
       Ok(Query {
         targets: $2?,
         from: $4?,
         r#where: None,
         order: $5?,
+        limit: $6?,
       })
     }
-  | 'SELECT' QuerySelect 'FROM' QueryFromList 'WHERE' Expression OptionalOrderBy
+  | 'SELECT' QuerySelect 'FROM' QueryFromList 'WHERE' Expression OptionalOrderBy OptionalLimit
     {
       Ok(Query {
         targets: $2?,
         from: $4?,
         r#where: Some(Box::new($6?)),
         order: $7?,
+        limit: $8?,
       })
     }
+  ;
+
+OptionalLimit -> Result<u64, Box<dyn Error>>:
+  'LIMIT' IntegerLiteral { Ok($2?.parse()?) }
+  | %empty { Ok(0) }
   ;
 
 OptionalOrderBy -> Result<Vec<(ColId, Order)>, Box<dyn Error>>:

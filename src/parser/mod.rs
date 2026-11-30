@@ -151,6 +151,7 @@ mod tests {
             from,
             r#where: r#where,
             order: vec![],
+            limit: 0,
         })
     }
 

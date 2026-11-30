@@ -166,6 +166,7 @@ pub struct Query {
     pub r#where: Option<Box<Expression>>,
     /// ORDER BY clause columns and order
     pub order: Vec<(ColId, Order)>,
+    pub limit: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Hash)]
