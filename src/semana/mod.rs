@@ -20,12 +20,13 @@ use imlab_core::types::{Type, numeric};
 
 use crate::algebra::Op;
 use crate::algebra::join::{Join, JoinType};
+use crate::algebra::limit::Limit;
 use crate::algebra::prelude::Calculate;
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::algebra::select::Select;
 use crate::algebra::to_expr::ToExpr;
-use crate::parser::ast;
+use crate::parser::ast::{self, Order};
 use crate::parser::expr::*;
 use crate::semana::scope::{IUMap, Scope};
 use crate::statement::Statement;
@@ -203,10 +204,40 @@ impl SemanticAnalysis<'_> {
         if let Some(r#where) = query.r#where {
             op = self.analyze_where(*r#where, scope, op)?;
         }
+
+        // Analyze ORDER BY
+        op = self.analyze_order(query.order, scope, op)?;
+
+        // Analyze LIMIT
+        op = self.analyze_limit(query.limit, scope, op)?;
+
         // Analyze SELECT adding Maps (not yet) and Print
         op = self.analyze_target(query.targets, scope, op)?;
 
         Ok(op)
+    }
+
+
+    fn analyze_order(
+        &self,
+        order: Vec<(ColId, Order)>,
+        scope: &mut Scope,
+        op: Box<Op>,
+    ) -> Result<Box<Op>, Box<dyn Error>> {
+        Ok(op)
+    }
+
+    fn analyze_limit(
+        &self,
+        limit: u64,
+        _scope: &mut Scope,
+        op: Box<Op>,
+    ) -> Result<Box<Op>, Box<dyn Error>> {
+        if limit > 0 {
+            Ok(Limit::new(op, limit).into())
+        } else {
+            Ok(op)
+        }
     }
 
     /// Analyzes FROM clause and builds table scan operators.

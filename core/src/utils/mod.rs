@@ -1,5 +1,7 @@
 use std::{io::IoSlice, sync::mpsc, thread::JoinHandle};
 
+use rayon::iter::ParallelIterator;
+
 pub mod fx_hash;
 pub mod lazy_hashmap;
 pub mod smallbox;
@@ -18,6 +20,19 @@ impl<T: std::io::Write + Send> Output for T {
             }
         }
         Ok(())
+    }
+}
+
+// The only reason these traits exist is in codegen we want a take method with the same
+// name that for normal iterators takes the first n and for paralel iterators takes any n
+// because only when we have a normal iterator things are sorted
+pub trait TakeablePar<I>: Sized {
+    fn take(self, n: usize)  -> rayon::iter::TakeAny<Self>;
+}
+
+impl<I, T: ParallelIterator<Item = I>> TakeablePar<I> for T {
+    fn take(self, n: usize) -> rayon::iter::TakeAny<Self> {
+        self.take_any(n)
     }
 }
 

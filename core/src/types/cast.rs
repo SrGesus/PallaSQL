@@ -299,7 +299,7 @@ impl TypeCast for &Timestamp {
     }
 }
 
-pub struct VT<T>(pub T, pub Type);
+pub struct VT<'a, T: TypeTrait>(pub &'a T, pub Type);
 
 fn could_not_convert<T: TypeTrait>(value: &T, from_type: Type, to_type: Type) -> String {
     format!(
@@ -310,7 +310,8 @@ fn could_not_convert<T: TypeTrait>(value: &T, from_type: Type, to_type: Type) ->
     )
 }
 
-impl<T: TypeTrait> std::fmt::Display for VT<&T> {
+// impl<T: Deref<Target = impl TypeTrait>> std::fmt::Display for VT<T> {
+impl<'a, T: TypeTrait> std::fmt::Display for VT<'a, T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         self.0.output_fmt(self.1, f)
     }

@@ -87,6 +87,11 @@ impl Calculate {
     pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         codegen.main.push(format!("let {} = ", self.iuref.as_var()));
 
+        if self.expr.temporary() {
+            codegen.main.push("*".to_string());
+            codegen.mat_iurefs.push(self.iuref.clone());
+        }
+
         self.expr.produce(codegen)?;
 
         codegen.main.push(";\n".to_string());

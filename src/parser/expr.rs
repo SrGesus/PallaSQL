@@ -72,6 +72,19 @@ impl Clone for Expression {
 }
 
 impl Expression {
+    // Whether producing this expression results in a temporary value
+    pub fn temporary(&self) -> bool {
+        match self {
+            // Non resolved type
+            Expression::Literal(_) | Expression::ColumnRef(_) | Expression::Subquery(_) => {
+                unreachable!()
+            }
+            Expression::Operator(_) => false,
+            Expression::BinaryExpr(_) => true,
+            Expression::UnaryExpr(_) => true,
+            Expression::Const(_, _) | Expression::IURef(_) => false,
+        }
+    }
     pub fn iuref(&self) -> IURef {
         match self {
             // Non resolved type

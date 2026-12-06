@@ -62,6 +62,11 @@ pub enum Tag {
 pub trait TypeTrait:
     Clone + Hash + Eq + PartialEq + Ord + PartialOrd + Debug + Sync + Send
 {
+    // helpful for when lots of nested refs
+    fn unref(&self) -> &Self {
+        &self
+    }
+
     /// Parses a string into the Type
     fn input(r#in: &str, r#type: Type) -> Result<Self, Box<dyn Error>>;
 

@@ -50,8 +50,7 @@ use rayon::prelude::*;
 use imlab_core::types::prelude::*;
 use imlab_core::storage::Database;
 use imlab_core::utils::lazy_hashmap::*;
-use imlab_core::utils::Output;
-use imlab_core::utils::spawn_print_thread;
+use imlab_core::utils::*;
 use imlab_core::zip;
 
 #[no_mangle]
@@ -75,6 +74,8 @@ pub struct Pipeline {
 /// the produce/consume model, then compiles the complete code to a shared library
 /// and dynamically loads it for execution.
 pub struct Codegen {
+    // IURefs that are not references
+    pub mat_iurefs: Vec<IURef>,
     // Table declarations
     pub tables: Vec<String>,
     // Column declarations
@@ -116,6 +117,7 @@ fn tempdir() -> &'static PathBuf {
 impl Default for Codegen {
     fn default() -> Self {
         Self {
+            mat_iurefs: vec![],
             main: Default::default(),
             pre_main: Default::default(),
             tables: Default::default(),

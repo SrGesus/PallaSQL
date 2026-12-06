@@ -200,7 +200,7 @@ impl Join {
                     }
                     codegen.main.push(")".repeat(items.len()));
                     codegen.main.push(format!(
-                        ").par_bridge().filter_map(move |&({})| Some({{\n",
+                        ").par_bridge().filter_map(move |({})| Some({{\n",
                         req.iter()
                             .map(IURef::as_var)
                             .reduce(|p, n| format!("{p}, {n}"))
