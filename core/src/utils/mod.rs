@@ -27,7 +27,7 @@ impl<T: std::io::Write + Send> Output for T {
 // name that for normal iterators takes the first n and for paralel iterators takes any n
 // because only when we have a normal iterator things are sorted
 pub trait TakeablePar<I>: Sized {
-    fn take(self, n: usize)  -> rayon::iter::TakeAny<Self>;
+    fn take(self, n: usize) -> rayon::iter::TakeAny<Self>;
 }
 
 impl<I, T: ParallelIterator<Item = I>> TakeablePar<I> for T {

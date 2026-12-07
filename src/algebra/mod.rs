@@ -10,6 +10,7 @@ pub mod limit;
 pub mod print;
 pub mod scan;
 pub mod select;
+pub mod sort;
 pub mod to_expr;
 
 use std::{error::Error, ptr::NonNull};

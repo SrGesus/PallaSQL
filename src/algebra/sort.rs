@@ -1,0 +1,115 @@
+//! Select operator for filtering rows based on predicates.
+
+use std::error::Error;
+use std::hash::Hash;
+use std::ptr::NonNull;
+
+use crate::algebra::iu::IURef;
+use crate::algebra::{Op, OptimizerPass};
+use crate::codegen::Codegen;
+use crate::parser::ast::Order;
+use crate::parser::expr::Expression;
+
+/// Selection operator that filters tuples based on a predicate.
+#[derive(Debug, PartialEq)]
+pub struct Sort {
+    /// Reference to parent operator
+    pub parent: Option<NonNull<Op>>,
+    /// Pointer to self operator
+    pub this: Option<NonNull<Op>>,
+    /// Child operator providing tuples
+    pub child: Option<Box<Op>>,
+    /// Order
+    pub order: Vec<(IURef, Order)>,
+    /// Ius Required by parent
+    pub iurefs: Vec<IURef>,
+}
+
+impl Hash for Sort {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.child.hash(state);
+        self.order.hash(state);
+    }
+}
+
+impl From<Sort> for Box<Op> {
+    fn from(value: Sort) -> Self {
+        todo!()
+        // Op::Sort(value).boxed()
+    }
+}
+
+impl Sort {
+    /// Creates a new Select operator with the specified child.
+    pub fn new(child: Box<Op>, order: Vec<(IURef, Order)>) -> Self {
+        Self {
+            parent: None,
+            this: None,
+            child: Some(child),
+            order,
+            iurefs: vec![],
+        }
+    }
+
+    pub fn prepare<'a>(
+        &'a mut self,
+        op: NonNull<Op>,
+        required_ius: impl Iterator<Item = &'a IURef> + Clone,
+    ) -> Result<(), Box<dyn Error>> {
+        let child = self.child.as_mut().unwrap();
+
+        child.set_parent(op);
+        self.this = Some(op);
+
+        self.iurefs = required_ius.cloned().collect();
+
+        child.prepare(self.iurefs.iter())?;
+        Ok(())
+    }
+
+    pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        // TODO: collect child into vec or list vec
+        self.child.as_ref().unwrap().produce(codegen)?;
+
+        // sort collection
+
+        // map collection
+        // This goes somewhere
+        unsafe {
+            self.parent
+                .unwrap()
+                .as_ref()
+                .consume(codegen, self.this.unwrap())
+        }?;
+
+        Ok(())
+    }
+
+    pub fn consume(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
+        codegen.main.push(format!(
+            "({})",
+            self.iurefs
+                .iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to scan but no columns to scan")?
+        ));
+
+        Ok(())
+    }
+
+    pub fn optimize(&mut self, pass: OptimizerPass) -> Option<Box<Op>> {
+        match pass {
+            OptimizerPass::PredicatePushdown => {
+                self.child = Some(self.child.take().unwrap().optimize(pass));
+
+                None
+            }
+        }
+    }
+
+    pub fn push_predicate(&mut self, predicate: Expression) -> Option<Expression> {
+        // If it fails do nothing, no benefit placing select above another select
+        self.child.as_mut().unwrap().push_predicate(predicate)
+    }
+}

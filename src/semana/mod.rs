@@ -25,6 +25,7 @@ use crate::algebra::prelude::Calculate;
 use crate::algebra::print::Print;
 use crate::algebra::scan::TableScan;
 use crate::algebra::select::Select;
+use crate::algebra::sort::Sort;
 use crate::algebra::to_expr::ToExpr;
 use crate::parser::ast::{self, Order};
 use crate::parser::expr::*;
@@ -217,14 +218,24 @@ impl SemanticAnalysis<'_> {
         Ok(op)
     }
 
-
     fn analyze_order(
         &self,
         order: Vec<(ColId, Order)>,
         scope: &mut Scope,
         op: Box<Op>,
     ) -> Result<Box<Op>, Box<dyn Error>> {
-        Ok(op)
+        if order.is_empty() {
+            Ok(op)
+        } else {
+            Ok(Sort::new(
+                op,
+                order
+                    .into_iter()
+                    .map(|(col, order)| Ok((scope.iu(&col)?, order)))
+                    .collect::<Result<Vec<_>, Box<dyn Error>>>()?,
+            )
+            .into())
+        }
     }
 
     fn analyze_limit(

@@ -88,7 +88,11 @@ impl Print {
                 .join(", "),
             self.iurefs
                 .iter()
-                .map(|iu| format!(", VT({}.unref(), const {{ {} }})", iu.as_var(), iu.r#type.r#gen()))
+                .map(|iu| format!(
+                    ", VT({}.unref(), const {{ {} }})",
+                    iu.as_var(),
+                    iu.r#type.r#gen()
+                ))
                 .collect::<String>()
         ));
 
