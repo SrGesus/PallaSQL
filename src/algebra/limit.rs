@@ -64,7 +64,7 @@ impl Limit {
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         self.child.as_ref().unwrap().produce(codegen)?;
-        codegen.main.push(format!(".take({})", self.limit));
+        codegen.main.push(format!(".take_any({})", self.limit));
         Ok(())
     }
 

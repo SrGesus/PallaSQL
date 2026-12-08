@@ -22,7 +22,7 @@ pub mod prelude {
     };
 }
 
-use crate::{codegen::Codegen, parser::expr::Expression};
+use crate::{algebra::sort::Sort, codegen::Codegen, parser::expr::Expression};
 use imlab_core::debug_unreachable;
 use prelude::*;
 
@@ -41,6 +41,8 @@ pub enum Op {
     Calculate(Calculate),
     /// Operator that evaluates child into a single expression
     ToExpr(ToExpr),
+    /// Operator that sorts child
+    Sort(Sort),
     /// Operator that takes N tuples from child
     Limit(Limit),
 }
@@ -65,6 +67,7 @@ impl Op {
             Op::Select(select) => select.parent = Some(parent),
             Op::TableScan(table_scan) => table_scan.parent = Some(parent),
             Op::Calculate(calculate) => calculate.parent = Some(parent),
+            Op::Sort(sort) => sort.parent = Some(parent),
             Op::Limit(limit) => limit.parent = Some(parent),
             Op::ToExpr(_) => unreachable!(),
         }
@@ -89,6 +92,7 @@ impl Op {
             Op::Calculate(calculate) => calculate.child.as_mut().unwrap().set_parent(parent),
             Op::Limit(limit) => limit.child.as_mut().unwrap().set_parent(parent),
             Op::ToExpr(to_expr) => to_expr.child.as_mut().unwrap().set_parent(parent),
+            Op::Sort(sort) => sort.child.as_mut().unwrap().set_parent(parent),
         }
     }
 
@@ -99,6 +103,7 @@ impl Op {
             Op::Select(select) => select.child.as_ref().unwrap().ius(),
             Op::TableScan(table_scan) => &table_scan.iurefs,
             Op::Calculate(calculate) => &calculate.iurefs,
+            Op::Sort(sort) => sort.child.as_ref().unwrap().ius(),
             Op::Limit(limit) => limit.child.as_ref().unwrap().ius(),
             Op::ToExpr(_) => &[],
         }
@@ -116,6 +121,7 @@ impl Op {
             Op::Select(op) => op.prepare(self_ptr, required_ius),
             Op::TableScan(op) => op.prepare(self_ptr, required_ius),
             Op::Calculate(op) => op.prepare(self_ptr, required_ius),
+            Op::Sort(op) => op.prepare(self_ptr, required_ius),
             Op::Limit(op) => op.prepare(self_ptr, required_ius),
             Op::ToExpr(to_expr) => to_expr.prepare(self_ptr, required_ius),
         }
@@ -129,6 +135,7 @@ impl Op {
             Op::Select(op) => op.produce(codegen),
             Op::TableScan(op) => op.produce(codegen),
             Op::Calculate(op) => op.produce(codegen),
+            Op::Sort(op) => op.produce(codegen),
             Op::Limit(op) => op.produce(codegen),
             Op::ToExpr(op) => op.produce(codegen),
         }
@@ -147,6 +154,7 @@ impl Op {
             Op::Select(op) => op.consume(codegen),
             Op::TableScan(_) => debug_unreachable!(),
             Op::Calculate(op) => op.consume(codegen),
+            Op::Sort(op) => op.consume(codegen),
             Op::Limit(op) => op.consume(codegen),
             Op::ToExpr(op) => op.consume(codegen),
         }
@@ -165,6 +173,7 @@ impl Op {
             Op::Select(select) => select.optimize(pass),
             Op::TableScan(table_scan) => table_scan.optimize(pass),
             Op::Calculate(calculate) => calculate.optimize(pass),
+            Op::Sort(sort) => sort.optimize(pass),
             Op::Limit(limit) => limit.optimize(pass),
             Op::ToExpr(to_expr) => to_expr.optimize(pass),
         }
@@ -179,6 +188,7 @@ impl Op {
             Op::Select(select) => select.push_predicate(predicate),
             Op::TableScan(_) => Some(predicate),
             Op::Calculate(calculate) => calculate.push_predicate(predicate),
+            Op::Sort(sort) => sort.push_predicate(predicate),
             Op::Limit(limit) => limit.push_predicate(predicate),
             Op::ToExpr(_) => unreachable!(),
         }
@@ -197,6 +207,7 @@ pub fn shape(op: &Op) -> String {
         Op::Select(s) => format!("Select({})", shape(&s.child.as_ref().unwrap())),
         Op::TableScan(_) => "TableScan".to_string(),
         Op::Calculate(c) => format!("Calculate({})", shape(&c.child.as_ref().unwrap())),
+        Op::Sort(c) => format!("Sort({})", shape(&c.child.as_ref().unwrap())),
         Op::Limit(c) => format!("Limit({})", shape(&c.child.as_ref().unwrap())),
         Op::ToExpr(e) => format!("ToExpr({})", shape(&e.child.as_ref().unwrap())),
     }

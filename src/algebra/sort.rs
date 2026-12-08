@@ -23,6 +23,18 @@ pub struct Sort {
     pub order: Vec<(IURef, Order)>,
     /// Ius Required by parent
     pub iurefs: Vec<IURef>,
+    /// Sorting strategy
+    sort: SortingStrategy,
+}
+
+#[derive(Debug, PartialEq)]
+enum SortingStrategy {
+    /// Default rayon par_sort implementation
+    Rayon,
+    /// Implemented Parallel Multiway Merge Sort
+    PMMS,
+    /// Sample-based Range Partitioning
+    RangePart,
 }
 
 impl Hash for Sort {
@@ -34,8 +46,7 @@ impl Hash for Sort {
 
 impl From<Sort> for Box<Op> {
     fn from(value: Sort) -> Self {
-        todo!()
-        // Op::Sort(value).boxed()
+        Op::Sort(value).boxed()
     }
 }
 
@@ -48,6 +59,7 @@ impl Sort {
             child: Some(child),
             order,
             iurefs: vec![],
+            sort: SortingStrategy::Rayon,
         }
     }
 
@@ -68,19 +80,56 @@ impl Sort {
     }
 
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
-        // TODO: collect child into vec or list vec
+        // collect child into vec
+        codegen
+            .main
+            .push(format!("let mut vec_{:p} = ", self.this.unwrap()));
         self.child.as_ref().unwrap().produce(codegen)?;
+        codegen.main.push(".collect::<Vec<_>>();\n".to_string());
 
         // sort collection
+        match self.sort {
+            SortingStrategy::Rayon => {
+                codegen.main.push(format!(
+                    "vec_{:p}.par_sort_by_key(move |&({})| ({}));",
+                    self.this.unwrap(),
+                    self.iurefs
+                        .iter()
+                        .map(IURef::as_var)
+                        .reduce(|p, n| format!("{p}, {n}"))
+                        .ok_or("Attempt to sort but no columns to sort")?,
+                    self.order
+                        .iter()
+                        .map(|(iuref, order)| match order {
+                            Order::Asc => iuref.as_var(),
+                            Order::Desc => format!("Reverse({})", iuref.as_var()),
+                        })
+                        .reduce(|p, n| format!("{p}, {n}"))
+                        .ok_or("Attempt to sort but no columns to sort")?,
+                ));
+            }
+            SortingStrategy::PMMS => todo!(),
+            SortingStrategy::RangePart => todo!(),
+        }
 
         // map collection
-        // This goes somewhere
+        codegen.main.push(format!(
+            "vec_{:p}.iter().map(move |({})| {{
+            ",
+            self.this.unwrap(),
+            self.iurefs
+                .iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to sort but no columns to sort")?
+        ));
         unsafe {
             self.parent
                 .unwrap()
                 .as_ref()
                 .consume(codegen, self.this.unwrap())
         }?;
+        codegen.main.push("})".to_string());
 
         Ok(())
     }
@@ -92,7 +141,7 @@ impl Sort {
                 .iter()
                 .map(IURef::as_var)
                 .reduce(|p, n| format!("{p}, {n}"))
-                .ok_or("Attempt to scan but no columns to scan")?
+                .ok_or("Attempt to sort but no columns to sort")?
         ));
 
         Ok(())

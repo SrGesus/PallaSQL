@@ -44,6 +44,7 @@ extern crate rayon;
 use std::sync::Arc;
 use std::sync::Mutex;
 use std::io::IoSlice;
+use std::cmp::Reverse;
 
 use rayon::prelude::*;
 
