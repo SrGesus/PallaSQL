@@ -1,8 +1,11 @@
-use std::{io::IoSlice, sync::mpsc, thread::JoinHandle};
+use std::{alloc, io::IoSlice, sync::mpsc, thread::JoinHandle};
 
 pub mod fx_hash;
 pub mod lazy_hashmap;
 pub mod smallbox;
+pub mod sort;
+
+pub use sort::ExtraParallelSorts;
 
 pub trait Output: Send {
     fn write_all_vectored(&mut self, bufs: &mut [IoSlice<'_>]) -> Result<(), String>;
@@ -19,6 +22,16 @@ impl<T: std::io::Write + Send> Output for T {
         }
         Ok(())
     }
+}
+
+/// UB if `T` is not valid when all bits are zero (e.g. `&T`, `Box`, `bool`, `char`, `NonZero*`).
+unsafe fn zeroed_vec<T>(len: usize) -> Vec<T> {
+    let layout = alloc::Layout::array::<T>(len).unwrap();
+    let ptr = unsafe { alloc::alloc(layout) };
+    if ptr.is_null() {
+        alloc::handle_alloc_error(layout);
+    }
+    unsafe { Vec::from_raw_parts(ptr.cast::<T>(), len, len) }
 }
 
 // The only reason these traits exist is in codegen we want a take method with the same

@@ -8,3 +8,4 @@ crate-type = ["rlib"]
 
 [dependencies]
 rayon = { workspace = true }
+rand = { workspace = true }

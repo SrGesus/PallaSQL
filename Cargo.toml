@@ -9,6 +9,7 @@ resolver = "3"
 
 [workspace.dependencies]
 rayon = "1.12.0"
+rand = "0.10"
 
 [build-dependencies]
 cfgrammar = "0.15"
@@ -26,7 +27,6 @@ path = "bin/sql.rs"
 #rustflags = ["-Clink-arg=-Wl,--no-rosegment"]
 
 [dependencies]
-rand = "0.10"
 cfgrammar = "0.15"
 lrlex = "0.15"
 lrpar = "0.15"
@@ -35,6 +35,7 @@ crossterm = "0.29.0"
 memchr = "2.8.3"
 imlab-core = { path = "core" }
 dlopen2 = "0.9.0"
+rand.workspace = true
 # hotpath = "0.28"
 
 # [features]

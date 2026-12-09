@@ -440,7 +440,7 @@ impl From<&Type> for u64 {
 
 #[cfg(test)]
 mod tests {
-    use crate::types::{numeric::Numeric, prelude::Timestamp};
+    use crate::types::prelude::Timestamp;
 
     use super::*;
 
@@ -488,7 +488,7 @@ mod tests {
     #[test]
     #[should_panic(expected = "Assumed Timestamp was Numeric")]
     fn test_invalid_assume() {
-        let _ = Timestamp::new(0).assume::<Numeric>();
+        let _ = Timestamp::new(0).assume::<numeric::Numeric>();
     }
 
     #[test]

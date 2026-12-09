@@ -35,6 +35,14 @@ enum SortingStrategy {
     PMMS,
     /// Sample-based Range Partitioning
     RangePart,
+    /// Serial merge sort
+    Serial,
+}
+
+impl Default for SortingStrategy {
+    fn default() -> Self {
+        SortingStrategy::PMMS
+    }
 }
 
 impl Hash for Sort {
@@ -59,7 +67,7 @@ impl Sort {
             child: Some(child),
             order,
             iurefs: vec![],
-            sort: SortingStrategy::Rayon,
+            sort: Default::default(),
         }
     }
 
@@ -88,29 +96,29 @@ impl Sort {
         codegen.main.push(".collect::<Vec<_>>();\n".to_string());
 
         // sort collection
-        match self.sort {
-            SortingStrategy::Rayon => {
-                codegen.main.push(format!(
-                    "vec_{:p}.par_sort_by_key(move |&({})| ({}));",
-                    self.this.unwrap(),
-                    self.iurefs
-                        .iter()
-                        .map(IURef::as_var)
-                        .reduce(|p, n| format!("{p}, {n}"))
-                        .ok_or("Attempt to sort but no columns to sort")?,
-                    self.order
-                        .iter()
-                        .map(|(iuref, order)| match order {
-                            Order::Asc => iuref.as_var(),
-                            Order::Desc => format!("Reverse({})", iuref.as_var()),
-                        })
-                        .reduce(|p, n| format!("{p}, {n}"))
-                        .ok_or("Attempt to sort but no columns to sort")?,
-                ));
-            }
-            SortingStrategy::PMMS => todo!(),
-            SortingStrategy::RangePart => todo!(),
-        }
+        codegen.main.push(format!(
+            "vec_{:p}.{}sort_by_key(move |&({})| ({}));",
+            self.this.unwrap(),
+            match self.sort {
+                SortingStrategy::Rayon => "par_",
+                SortingStrategy::PMMS => "pmm_",
+                SortingStrategy::RangePart => "rsrp_",
+                SortingStrategy::Serial => "",
+            },
+            self.iurefs
+                .iter()
+                .map(IURef::as_var)
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to sort but no columns to sort")?,
+            self.order
+                .iter()
+                .map(|(iuref, order)| match order {
+                    Order::Asc => iuref.as_var(),
+                    Order::Desc => format!("Reverse({})", iuref.as_var()),
+                })
+                .reduce(|p, n| format!("{p}, {n}"))
+                .ok_or("Attempt to sort but no columns to sort")?,
+        ));
 
         // map collection
         codegen.main.push(format!(
