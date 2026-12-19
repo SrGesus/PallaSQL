@@ -175,6 +175,8 @@ impl Expression {
             }
             Expression::Operator(op) => op.produce(codegen)?,
         };
+        
+        codegen.main.push(".unref()".to_string());
         Ok(())
     }
 }
@@ -275,14 +277,14 @@ impl BinaryExpression {
     pub fn produce(&self, codegen: &mut Codegen) -> Result<(), Box<dyn Error>> {
         match self.op {
             BinaryOperator::Eq => {
-                codegen.main.push("&Bool { value: ".to_string());
+                codegen.main.push("Bool { value: ".to_string());
                 self.l.produce(codegen)?;
                 codegen.main.push("==".to_string());
                 self.r.produce(codegen)?;
                 codegen.main.push("}".to_string());
             }
             BinaryOperator::And => {
-                codegen.main.push("&Bool { value: ".to_string());
+                codegen.main.push("Bool { value: ".to_string());
                 self.l.produce(codegen)?;
                 codegen.main.push(".value &&".to_string());
                 self.r.produce(codegen)?;
@@ -447,12 +449,12 @@ impl UnaryExpression {
         match self.op {
             UnaryOperator::Neg => match self.expr.result_type().r#type() {
                 Tag::Integer => {
-                    codegen.main.push("&Integer { value: ".to_string());
+                    codegen.main.push("Integer { value: ".to_string());
                     self.expr.produce(codegen)?;
                     codegen.main.push(".value * -1 }".to_string());
                 }
                 Tag::Numeric => {
-                    codegen.main.push("&Numeric { value: ".to_string());
+                    codegen.main.push("Numeric { value: ".to_string());
                     self.expr.produce(codegen)?;
                     codegen.main.push(".value * -1 }".to_string());
                 }
@@ -460,7 +462,7 @@ impl UnaryExpression {
             },
             UnaryOperator::Pos => self.expr.produce(codegen)?,
             UnaryOperator::Cast(to_type) => {
-                codegen.main.push("(&(".to_string());
+                codegen.main.push("((".to_string());
                 self.expr.produce(codegen)?;
                 codegen.main.push(format!(
                     ").cast_to_{}({}, {}).unwrap())",

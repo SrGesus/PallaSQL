@@ -54,6 +54,8 @@ use pallasql_core::utils::lazy_hashmap::*;
 use pallasql_core::utils::*;
 use pallasql_core::zip;
 
+static COUNTER: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 #[no_mangle]
 pub fn execute(db: &Database, mut out: &'static mut (dyn std::io::Write + Send)) -> Result<(), Box<dyn std::error::Error>> {
 

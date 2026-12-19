@@ -31,7 +31,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     // Usage
     if args().len() > 1 {
-        eprintln!("A REPL for pallasql26 MMDB.\n");
+        eprintln!("A REPL for PallaSQL MMDB.\n");
         eprintln!("Usage: sql");
         return Ok(());
     }
@@ -39,7 +39,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     if stdin.is_terminal() {
         // Fancy read line if user is using normal stdin
         let history = Box::new(
-            FileBackedHistory::with_file(50, ".pallasql26_history".into())
+            FileBackedHistory::with_file(50, ".pallasql_history".into())
                 .expect("Error configuring history with file"),
         );
 

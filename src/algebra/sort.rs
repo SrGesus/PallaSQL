@@ -41,7 +41,7 @@ enum SortingStrategy {
 
 impl Default for SortingStrategy {
     fn default() -> Self {
-        SortingStrategy::PMMS
+        SortingStrategy::RangePart
     }
 }
 
@@ -83,7 +83,14 @@ impl Sort {
 
         self.iurefs = required_ius.cloned().collect();
 
-        child.prepare(self.iurefs.iter())?;
+        let intermediate: Vec<&IURef> = self
+            .iurefs
+            .iter()
+            .chain(self.order.iter().map(|(i, _)| i))
+            .collect();
+
+        // add order iurefs to required_ius
+        child.prepare(intermediate.into_iter())?;
         Ok(())
     }
 
@@ -93,11 +100,13 @@ impl Sort {
             .main
             .push(format!("let mut vec_{:p} = ", self.this.unwrap()));
         self.child.as_ref().unwrap().produce(codegen)?;
-        codegen.main.push(".collect::<Vec<_>>();\n".to_string());
+        codegen
+            .main
+            .push(".map_init(|| (COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed), 0), |(p, n), t| {*n+=1; (t, *p, *n)}).collect::<Vec<_>>();\n".to_string());
 
         // sort collection
         codegen.main.push(format!(
-            "vec_{:p}.{}sort_by_key(move |&({})| ({}));",
+            "vec_{:p}.{}sort_by_key(move |&(({}), thread_id, n)| ({}, thread_id, n));",
             self.this.unwrap(),
             match self.sort {
                 SortingStrategy::Rayon => "par_",
@@ -122,7 +131,7 @@ impl Sort {
 
         // map collection
         codegen.main.push(format!(
-            "vec_{:p}.iter().map(move |({})| {{
+            "vec_{:p}.iter().map(move |(({}), _, _)| {{
             ",
             self.this.unwrap(),
             self.iurefs

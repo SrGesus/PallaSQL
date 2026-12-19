@@ -119,8 +119,10 @@ mod tests {
 
     /// Creates the table with the schema and copies the data into it.
     fn load(db: &mut Database, schema: &str, table: &str, data: &str) {
-        let file =
-            std::env::temp_dir().join(format!("pallasql-select-{table}-{}.tbl", std::process::id()));
+        let file = std::env::temp_dir().join(format!(
+            "pallasql-select-{table}-{}.tbl",
+            std::process::id()
+        ));
         std::fs::write(&file, data).unwrap();
         run(
             db,

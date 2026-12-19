@@ -1,8 +1,10 @@
-use std::{cmp::Reverse, collections::BinaryHeap, fmt::Debug};
+use std::{cmp::Reverse, collections::BinaryHeap, fmt::Debug, num::NonZero};
 
 use rand::seq::IndexedRandom;
 use rayon::{
-    iter::{IndexedParallelIterator, IntoParallelIterator, ParallelIterator},
+    iter::{
+        IndexedParallelIterator, IntoParallelIterator, IntoParallelRefIterator, ParallelIterator,
+    },
     slice::ParallelSliceMut,
 };
 
@@ -15,7 +17,7 @@ pub trait ExtraParallelSorts<T, K, F> {
 
 impl<T: Send, K, F> ExtraParallelSorts<T, K, F> for Vec<T>
 where
-    T: Send + Sync,
+    T: Send + Sync + Debug,
     K: Ord + Debug + Sync,
     F: Fn(&T) -> K + Sync + Send,
 {
@@ -28,7 +30,7 @@ where
 
         let chunk_size = len.div_ceil(rayon::current_num_threads());
 
-        println!("Sort chunks of size {chunk_size}");
+        // println!("Sort chunks of size {chunk_size}");
         // Sort chunks of size ceil(n/p)
         let chunks: Vec<_> = self
             .par_chunks_mut(chunk_size)
@@ -38,14 +40,18 @@ where
             })
             .collect();
 
+        for (i, c) in chunks.iter().enumerate() {
+            println!("Partition (Merge) {i:02} sized {}", c.len());
+        }
+
         // Find indexes of each chunk below value with rank n/p, 2*n/p, ... and p-1*n/p
-        println!("Find indexes");
+        // println!("Find indexes");
         let indexes: Vec<Vec<usize>> = (1..chunks.len())
             .into_par_iter()
             .map(|i| indices_below_rank(&chunks, i * chunk_size, &f))
             .collect();
 
-        println!("Multiway Merge");
+        // println!("Multiway Merge");
         // Multiway merge into a out-of-place chunk based on the given
         let mut result = unsafe { zeroed_vec(len) };
         result
@@ -62,31 +68,40 @@ where
     }
 
     fn rsrp_sort_by_key(&mut self, f: F) {
-        // Sample some random indices that will divid self into range partitions
-        let mut splits: Vec<_> = self
-            .sample(&mut rand::rng(), rayon::current_num_threads() - 1)
-            .map(|v| f(v))
-            .collect();
-        splits.sort();
+        let p = std::thread::available_parallelism()
+            .unwrap_or(NonZero::new(rayon::current_num_threads()).unwrap())
+            .get();
+        let n = 10; // how many samples per thread
 
         // edge case
-        if splits.is_empty() {
+        if self.len() < n * p {
             self.sort_by_key(f);
             return;
         }
 
-        let sorted = (0..(splits.len() + 1))
-            .into_par_iter()
-            .flat_map_iter(|i| sort_partition(&self, &splits, &f, i))
+        let mut samples: Vec<K> = self
+            .sample(&mut rand::rng(), n * p - 1)
+            .map(|v| f(v))
             .collect();
+        samples.sort();
+        let splits: Vec<K> = samples.into_iter().skip(n - 1).step_by(n).collect();
+        println!("splits.len() {}", splits.len());
 
-        // Leak elements because they were bitwise copied in an unsafe way
-        unsafe { self.set_len(0) };
+        // let sorted = (0..p)
+        //     .into_par_iter()
+        //     .flat_map_iter(|i| sort_partition(&self, &splits, &f, i))
+        //     .collect();
 
-        *self = sorted;
+        partition_sort(self, &splits, f);
+
+        // // Leak elements because they were bitwise copied in an unsafe way
+        // unsafe { self.set_len(0) };
+
+        // *self = sorted;
     }
 }
 
+// msSelect from wikipedia
 pub fn indices_below_rank<T, K, F>(chunks: &[&[T]], rank: usize, f: F) -> Vec<usize>
 where
     K: Ord + Debug,
@@ -98,6 +113,7 @@ where
         let pivot = &f(pick_pivot(chunks, &l, &r));
         let m: Vec<usize> = chunks.iter().map(|c| binary_search(c, pivot, &f)).collect();
         let pivot_rank = m.iter().sum::<usize>();
+        // println!("pivot_rank: {pivot_rank}, rank: {rank}");
         if pivot_rank > rank {
             r = m;
         } else if pivot_rank < rank {
@@ -107,6 +123,125 @@ where
         }
     }
     l
+}
+
+// pub fn histogram<T, K, F>(data: &[T], splitters: &[K], f: F) -> Vec<usize>
+// where
+//     K: Ord + Debug,
+//     F: Fn(&T) -> K + Sync + Send,
+// {
+//     let mut hist = vec![0; splitters.len() + 1];
+//     data.iter().for_each(|v| {
+//         let key = &f(v);
+//         for (i, split) in splitters.iter().enumerate() {
+//             if key < split {
+//                 hist[i] += 1;
+//                 return;
+//             }
+//         }
+//         hist[splitters.len()] += 1;
+//     });
+//     hist
+// }
+
+// pub fn histogram<T, K, F>(data: &[T], splitters: &[K], f: F) -> Vec<usize>
+// where
+//     T: Send + Sync,
+//     K: Ord + Debug + Send + Sync,
+//     F: Fn(&T) -> K + Sync + Send,
+// {
+//     let n = splitters.len() + 1;
+
+//     data.par_iter()
+//         .fold(
+//             || vec![0; n], // local histogram per task/thread
+//             |mut hist, v| {
+//                 let key = &f(v);
+//                 for (i, split) in splitters.iter().enumerate() {
+//                     if key < split {
+//                         hist[i] += 1;
+//                         return hist;
+//                     }
+//                 }
+//                 hist[n - 1] += 1;
+//                 hist
+//             },
+//         )
+//         .reduce(
+//             || vec![0; n],
+//             |mut a, b| {
+//                 for (x, y) in a.iter_mut().zip(b) {
+//                     *x += y;
+//                 }
+//                 a
+//             },
+//         )
+// }
+
+pub fn partition_sort<T, K, F>(data: &mut [T], splitters: &[K], f: F)
+where
+    T: Send + Sync + Debug,
+    K: Ord + Debug + Sync,
+    F: Fn(&T) -> K + Sync + Send,
+{
+    let n = splitters.len() + 1;
+
+    let mut partitioned: Vec<_> = data
+        .par_iter()
+        .fold(
+            || (0..n).map(|_| Vec::new()).collect::<Vec<_>>(), // local histogram per task/thread
+            |mut hist: Vec<Vec<T>>, v| {
+                let key = &f(v);
+                for (i, split) in splitters.iter().enumerate() {
+                    if key < split {
+                        hist[i].push(unsafe { std::ptr::read(v as *const T) });
+                        return hist;
+                    }
+                }
+                hist[n - 1].push(unsafe { std::ptr::read(v as *const T) });
+                hist
+            },
+        )
+        .map(|mut list| {
+            list.iter_mut().for_each(|p| p.sort_by_key(&f));
+            list
+        })
+        .collect();
+
+    // let mut out = unsafe { zeroed_vec(data.len()) };
+    // let mut out = data.as_mut_slice();
+    // let mut out: Vec<T> = Vec::with_capacity(data.len());
+
+    let mut out_chunks = Vec::with_capacity(n);
+    let mut last_chunk = data;
+    let mut partitions: Vec<Vec<Vec<T>>> = (|| (0..n).map(|_| Vec::new()).collect::<Vec<_>>())();
+    for i in 0..n {
+        let a: Vec<_> = partitioned
+            .iter_mut()
+            .flat_map(|list| {
+                let l = std::mem::take(&mut list[i]);
+                if l.is_empty() { None } else { Some(l) }
+            })
+            .collect();
+        let count = a.iter().map(|list| list.len()).sum();
+        partitions[i] = a;
+        println!("Partition {i:02} sized {}", count);
+        let (l, r) = last_chunk.split_at_mut(count);
+        out_chunks.push((i, l));
+        last_chunk = r;
+    }
+    drop(partitioned);
+
+    out_chunks.into_par_iter().for_each(|(i, out_chunk)| {
+        multi_way_merge_vec(&partitions[i], &f, out_chunk);
+    });
+
+    // leak object because they are owned by data
+    partitions
+        .iter_mut()
+        .flatten()
+        .for_each(|l| unsafe { l.set_len(0) });
+    drop(partitions);
 }
 
 pub fn pick_pivot<'a, T>(chunks: &[&'a [T]], l: &[usize], r: &[usize]) -> &'a T {
@@ -139,8 +274,6 @@ where
         }
     }
 
-    // let total: usize = chunks.iter().map(|c| c.len()).sum();
-    // let mut out = Vec::with_capacity(total);
     let mut out_i = 0;
     let mut positions = vec![0usize; chunks.len()]; // cursor over positions
 
@@ -156,7 +289,44 @@ where
                 1,
             )
         };
-        // out[out_i] = unsafe { core::ptr::read(chunk.get_unchecked(pos)) };
+        out_i += 1;
+        positions[ci] = pos + 1;
+
+        if let Some(next) = chunk.get(pos + 1) {
+            heap.push(Reverse((f(next), ci)));
+        }
+    }
+}
+
+// sorted chunks
+pub fn multi_way_merge_vec<T, K, F>(chunks: &Vec<Vec<T>>, f: F, out: &mut [T])
+where
+    K: Ord,
+    F: Fn(&T) -> K + Sync + Send,
+{
+    // min-heap of (min key, chunk index)
+    let mut heap: BinaryHeap<Reverse<(K, usize)>> = BinaryHeap::new();
+    for (ci, chunk) in chunks.iter().enumerate() {
+        if let Some(min) = chunk.first() {
+            heap.push(Reverse((f(min), ci)));
+        }
+    }
+
+    let mut out_i = 0;
+    let mut positions = vec![0usize; chunks.len()]; // cursor over positions
+
+    while let Some(Reverse((_, ci))) = heap.pop() {
+        let chunk = &chunks[ci];
+        let pos = positions[ci];
+
+        // bitwise copy
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                chunk.get(pos).unwrap() as *const T,
+                out.get_mut(out_i).unwrap() as *mut T,
+                1,
+            )
+        };
         out_i += 1;
         positions[ci] = pos + 1;
 
@@ -207,6 +377,7 @@ where
             })
             .collect()
     };
+    println!("Partition {i:02} sized {}", partition.len());
     partition.sort_by_key(f);
     partition
 }
@@ -315,7 +486,11 @@ mod tests {
 
     #[test]
     pub fn test_rsrp() {
-        let mut slice = (1..10).rev().collect::<Vec<_>>();
+        let mut slice = (1..20).rev().collect::<Vec<_>>();
+        slice.rsrp_sort_by_key(|&i| i);
+        assert!(slice.is_sorted());
+
+        let mut slice = (1..500).rev().collect::<Vec<_>>();
         slice.rsrp_sort_by_key(|&i| i);
         assert!(slice.is_sorted());
 
