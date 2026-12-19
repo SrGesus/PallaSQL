@@ -7,7 +7,7 @@ Run an interactive REPL with
 cargo run --bin sql --release
 ```
 
-Supports 
+## Supports 
 
 SELECT statements with WHERE defining equijoins (implemented as hash joins) or crossjoins, ORDER BY, LIMIT and supporting subqueries in target, WHERE and FROM.
 ```sql
@@ -39,3 +39,4 @@ COPY 'file.csv' DELIMITER ','
 
 (grammar defined in [sql.y](src/parser/sql.y))
 
+(operators defined in [src/algebra](src/algebra))
