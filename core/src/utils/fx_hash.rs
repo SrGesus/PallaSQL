@@ -1,6 +1,6 @@
 //! This is taken from MIT Licensed rustc_hash.
 //! The point is just to be able to use the FxHash algorithm without the dependency,
-//! allowing a single .rlib file to contain the imlab-core.
+//! allowing a single .rlib file to contain the pallasql-core.
 
 #[derive(Copy, Clone, Default)]
 pub struct FxBuildHasher;

@@ -30,7 +30,7 @@ impl Debug for ExecStatement {
 impl Statement for ExecStatement {
     fn prepare(
         &mut self,
-        _db: &mut imlab_core::storage::Database,
+        _db: &mut pallasql_core::storage::Database,
     ) -> Result<(), Box<dyn std::error::Error>> {
         if let Self::SourceRust(source) = self {
             let lib_path = source.with_extension("so");
@@ -43,9 +43,9 @@ impl Statement for ExecStatement {
                     lib_path.as_os_str(),
                     OsStr::new("--extern"),
                     OsStr::new(concat!(
-                        "imlab_core=",
+                        "pallasql_core=",
                         env!("OUT_DIR"),
-                        "/core/release/libimlab_core.rlib"
+                        "/core/release/libpallasql_core.rlib"
                     )),
                     OsStr::new("-L"),
                     OsStr::new(concat!(env!("OUT_DIR"), "/core/release/deps")),
@@ -70,7 +70,7 @@ impl Statement for ExecStatement {
 
     fn execute(
         &mut self,
-        db: &mut imlab_core::storage::Database,
+        db: &mut pallasql_core::storage::Database,
         out: &mut (dyn Write + Send),
     ) -> Result<(), Box<dyn std::error::Error>> {
         match self {

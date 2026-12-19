@@ -1,5 +1,5 @@
 [package]
-name = "imlab-core"
+name = "pallasql-core"
 version = "0.1.0"
 edition = "2024"
 

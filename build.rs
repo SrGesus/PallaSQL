@@ -24,13 +24,13 @@ fn main() {
             "build",
             "--release",
             "-p",
-            "imlab-core",
+            "pallasql-core",
             "--target-dir",
             &target_dir,
         ])
         .status()
-        .unwrap_or_else(|e| panic!("failed to spawn `cargo build -p imlab-core`: {e}"));
+        .unwrap_or_else(|e| panic!("failed to spawn `cargo build -p pallasql-core`: {e}"));
     if !status.success() {
-        panic!("`cargo build -p imlab-core` failed with {status}");
+        panic!("`cargo build -p pallasql-core` failed with {status}");
     }
 }

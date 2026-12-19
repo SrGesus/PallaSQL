@@ -1,6 +1,6 @@
-//! IMLAB - A Tiny Code-Generating Database Engine
+//! PallaSQL - A Tiny Code-Generating Database Engine
 
-pub use imlab_core::*;
+pub use pallasql_core::*;
 
 pub mod algebra;
 pub mod codegen;

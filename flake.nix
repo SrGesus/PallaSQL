@@ -60,7 +60,7 @@
 
         # Build the crate with `nix build`
         packages.default = pkgs.rustPlatform.buildRustPackage rec {
-          pname = "imlab";
+          pname = "pallasql";
           version = "0.1.0";
           src = ./.;
           cargoLock = {

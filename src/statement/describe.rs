@@ -3,7 +3,7 @@
 use std::error::Error;
 use std::io::Write;
 
-use imlab_core::storage::Database;
+use pallasql_core::storage::Database;
 
 use crate::statement::Statement;
 use crate::statement::select::SelectStatement;

@@ -4,8 +4,8 @@ use std::error::Error;
 use std::hash::Hash;
 use std::rc::Rc;
 
-use imlab_core::debug_unreachable;
-use imlab_core::types::prelude::*;
+use pallasql_core::debug_unreachable;
+use pallasql_core::types::prelude::*;
 
 use crate::algebra::Op;
 use crate::algebra::iu::{IU, IURef};

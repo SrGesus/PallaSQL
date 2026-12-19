@@ -4,8 +4,8 @@ use std::error::Error;
 use std::hash::Hash;
 use std::ptr::NonNull;
 
-use imlab_core::storage::Table;
-use imlab_core::types::Type;
+use pallasql_core::storage::Table;
+use pallasql_core::types::Type;
 
 use crate::algebra::iu::IURef;
 use crate::algebra::{Op, OptimizerPass};

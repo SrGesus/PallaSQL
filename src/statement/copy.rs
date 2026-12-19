@@ -8,7 +8,7 @@ use std::error::Error;
 use std::io::{Read as _, Write};
 use std::os::unix::fs::MetadataExt;
 
-use imlab_core::storage::Database;
+use pallasql_core::storage::Database;
 
 use crate::parser::ast;
 use crate::statement::Statement;

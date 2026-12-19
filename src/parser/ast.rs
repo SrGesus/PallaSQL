@@ -7,7 +7,7 @@
 //!
 //! Currently implements a toy "FOO" format for demonstration purposes.
 
-use imlab_core::types::{self, numeric};
+use pallasql_core::types::{self, numeric};
 
 /// Root AST node representing multiple parsed SQL statements.
 #[derive(Debug)]

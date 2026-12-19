@@ -10,9 +10,9 @@ use std::{error::Error, time::Instant};
 
 use crossterm::style::Stylize;
 
-use imlab::parser::Parser;
-use imlab::semana::SemanticAnalysis;
-use imlab::storage::Database;
+use pallasql::parser::Parser;
+use pallasql::semana::SemanticAnalysis;
+use pallasql::storage::Database;
 
 /// Main entry point for the SQL REPL.
 ///
@@ -20,7 +20,7 @@ use imlab::storage::Database;
 /// can enter SQL statements. Each statement is parsed, analyzed, prepared,
 /// and executed in sequence.
 pub fn main() -> Result<(), Box<dyn Error>> {
-    // dbg!(include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib")));
+    // dbg!(include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libpallasql_core.rlib")));
 
     // Initialize the database instance
     let mut db = Database::default();
@@ -31,7 +31,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 
     // Usage
     if args().len() > 1 {
-        eprintln!("A REPL for imlab26 MMDB.\n");
+        eprintln!("A REPL for pallasql26 MMDB.\n");
         eprintln!("Usage: sql");
         return Ok(());
     }
@@ -39,7 +39,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
     if stdin.is_terminal() {
         // Fancy read line if user is using normal stdin
         let history = Box::new(
-            FileBackedHistory::with_file(50, ".imlab26_history".into())
+            FileBackedHistory::with_file(50, ".pallasql26_history".into())
                 .expect("Error configuring history with file"),
         );
 
@@ -47,7 +47,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
             .with_validator(Box::new(StatementTerminator))
             .with_history(history)
             .use_bracketed_paste(true);
-        let prompt = ImlabPrompt;
+        let prompt = PallasqlPrompt;
 
         // 1. Read line from stdin
         // 2. Parse SQL using Parser::parse()
@@ -170,11 +170,11 @@ impl Validator for StatementTerminator {
 }
 
 /// Our cool but simple prompt
-struct ImlabPrompt;
+struct PallasqlPrompt;
 
-impl Prompt for ImlabPrompt {
+impl Prompt for PallasqlPrompt {
     fn render_prompt_left(&self) -> std::borrow::Cow<'_, str> {
-        "imlab26".into()
+        "pallasql".into()
     }
 
     fn render_prompt_right(&self) -> std::borrow::Cow<'_, str> {

@@ -26,7 +26,7 @@ lrpar_mod!("parser/sql.y");
 ///
 /// # Examples
 /// ```no_run
-/// use imlab::parser::Parser;
+/// use pallasql::parser::Parser;
 ///
 /// let parser = Parser::default();
 /// let ast = parser.parse("select * from foo;").unwrap();

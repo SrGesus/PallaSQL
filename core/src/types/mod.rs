@@ -1,4 +1,4 @@
-//! Database type system for IMLAB.
+//! Database type system for PallaSQL.
 //!
 //! This module provides a comprehensive type system for database values including
 //! integers, strings, decimals, and timestamps. All types support parsing from strings

@@ -426,29 +426,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
-name = "imlab"
-version = "0.1.0"
-dependencies = [
- "cfgrammar",
- "crossterm",
- "dlopen2",
- "imlab-core",
- "lrlex",
- "lrpar",
- "memchr",
- "rand",
- "reedline",
-]
-
-[[package]]
-name = "imlab-core"
-version = "0.1.0"
-dependencies = [
- "rand",
- "rayon",
-]
-
-[[package]]
 name = "indexmap"
 version = "2.14.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -627,6 +604,29 @@ checksum = "4bce582b9f73e411e2d596da276b99570cd28cd55efa547550a3bc2c033c0d03"
 dependencies = [
  "num-traits",
  "wincode",
+]
+
+[[package]]
+name = "pallasql"
+version = "0.1.0"
+dependencies = [
+ "cfgrammar",
+ "crossterm",
+ "dlopen2",
+ "lrlex",
+ "lrpar",
+ "memchr",
+ "pallasql-core",
+ "rand",
+ "reedline",
+]
+
+[[package]]
+name = "pallasql-core"
+version = "0.1.0"
+dependencies = [
+ "rand",
+ "rayon",
 ]
 
 [[package]]

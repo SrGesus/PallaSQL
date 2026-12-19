@@ -10,7 +10,7 @@ use std::{
 };
 
 use dlopen2::wrapper::{Container, WrapperApi};
-use imlab_core::{
+use pallasql_core::{
     storage::Database,
     types::{self, Type, value::Value},
 };
@@ -18,7 +18,7 @@ use imlab_core::{
 use crate::algebra::iu::IURef;
 
 // /// .rlib file in bytes
-// const CORE_LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libimlab_core.rlib"));
+// const CORE_LIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/core/release/libpallasql_core.rlib"));
 
 /// Type alias for the main function of generated query code. Change as you like.
 pub type ExecFunction = fn(
@@ -36,9 +36,9 @@ pub struct Api {
 }
 
 const PRELUDE: &str = "\
-//! This file is auto-generated query code to be compiled and executed by the imlab26 MMDB
+//! This file is auto-generated query code to be compiled and executed by the PallaSQL MMDB
 
-extern crate imlab_core;
+extern crate pallasql_core;
 extern crate rayon;
 
 use std::sync::Arc;
@@ -48,11 +48,11 @@ use std::cmp::Reverse;
 
 use rayon::prelude::*;
 
-use imlab_core::types::prelude::*;
-use imlab_core::storage::Database;
-use imlab_core::utils::lazy_hashmap::*;
-use imlab_core::utils::*;
-use imlab_core::zip;
+use pallasql_core::types::prelude::*;
+use pallasql_core::storage::Database;
+use pallasql_core::utils::lazy_hashmap::*;
+use pallasql_core::utils::*;
+use pallasql_core::zip;
 
 #[no_mangle]
 pub fn execute(db: &Database, mut out: &'static mut (dyn std::io::Write + Send)) -> Result<(), Box<dyn std::error::Error>> {
@@ -99,11 +99,11 @@ fn tempdir() -> &'static PathBuf {
 
     unsafe {
         ONCE.call_once(|| {
-            TEMPDIR = match std::env::var_os("IMLAB_CODEGEN_DIR").map(PathBuf::from) {
+            TEMPDIR = match std::env::var_os("pallasql_CODEGEN_DIR").map(PathBuf::from) {
                 Some(path) => path,
                 None => {
                     let mut td = std::env::temp_dir();
-                    td.push(Path::new("imlab-codegen"));
+                    td.push(Path::new("pallasql-codegen"));
                     td
                 }
             };
@@ -206,9 +206,9 @@ impl Codegen {
                 lib_path.as_os_str(),
                 OsStr::new("--extern"),
                 OsStr::new(concat!(
-                    "imlab_core=",
+                    "pallasql_core=",
                     env!("OUT_DIR"),
-                    "/core/release/libimlab_core.rlib"
+                    "/core/release/libpallasql_core.rlib"
                 )),
                 OsStr::new("-L"),
                 OsStr::new(concat!(env!("OUT_DIR"), "/core/release/deps")),

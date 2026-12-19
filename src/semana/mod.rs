@@ -13,10 +13,10 @@ use std::error::Error;
 use std::iter::zip;
 use std::path::{Path, PathBuf};
 
-use imlab_core::storage;
-use imlab_core::storage::{Column, Database};
-use imlab_core::types::value::Value;
-use imlab_core::types::{Type, numeric};
+use pallasql_core::storage;
+use pallasql_core::storage::{Column, Database};
+use pallasql_core::types::value::Value;
+use pallasql_core::types::{Type, numeric};
 
 use crate::algebra::Op;
 use crate::algebra::join::{Join, JoinType};
@@ -614,7 +614,7 @@ mod tests {
         analyze(&db, "create table foo (a integer not null);").unwrap_err();
 
         // copy data into the created table
-        let file = std::env::temp_dir().join(format!("imlab-semana-{}.tbl", std::process::id()));
+        let file = std::env::temp_dir().join(format!("pallasql-semana-{}.tbl", std::process::id()));
         std::fs::write(&file, "1\n2\n").unwrap();
         run(&mut db, &format!("copy foo from '{}';", file.display()));
         std::fs::remove_file(&file).unwrap();

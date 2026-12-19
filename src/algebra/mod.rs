@@ -23,7 +23,7 @@ pub mod prelude {
 }
 
 use crate::{algebra::sort::Sort, codegen::Codegen, parser::expr::Expression};
-use imlab_core::debug_unreachable;
+use pallasql_core::debug_unreachable;
 use prelude::*;
 
 /// Enumeration of all relational algebra operators.

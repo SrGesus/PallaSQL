@@ -3,6 +3,6 @@ target
 .rustup
 .direnv
 .envrc
-.imlab*
+.pallasql*
 /data/tpcc
 *.tar*

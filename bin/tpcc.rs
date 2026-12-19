@@ -14,12 +14,12 @@ use std::io::Read as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::time::{Duration, Instant};
 
-use imlab::push_row;
-use imlab::storage::{Column, Database, Table};
-use imlab::util::ToMemSplit as _;
+use pallasql::push_row;
+use pallasql::storage::{Column, Database, Table};
+use pallasql::util::ToMemSplit as _;
 use rand::RngExt;
 
-use imlab::types::{Type, prelude::*};
+use pallasql::types::{Type, prelude::*};
 
 /// Number of warehouses in the TPC-C dataset
 const WAREHOUSES: usize = 5;
@@ -367,7 +367,7 @@ pub fn main() -> Result<(), Box<dyn Error>> {
 mod tests {
     use std::iter::zip;
 
-    // use imlab::db::filter::Filter;
+    // use pallasql::db::filter::Filter;
 
     use super::*;
 

@@ -5,7 +5,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::Write;
 
 use dlopen2::wrapper::Container;
-use imlab_core::storage::Database;
+use pallasql_core::storage::Database;
 
 use crate::algebra::{Op, OptimizerPass};
 use crate::codegen::{Api, Codegen};
@@ -74,7 +74,7 @@ impl Statement for SelectStatement {
 
 #[cfg(test)]
 mod tests {
-    use imlab_core::storage::Database;
+    use pallasql_core::storage::Database;
 
     use crate::algebra::shape;
     use crate::parser::Parser;
@@ -120,7 +120,7 @@ mod tests {
     /// Creates the table with the schema and copies the data into it.
     fn load(db: &mut Database, schema: &str, table: &str, data: &str) {
         let file =
-            std::env::temp_dir().join(format!("imlab-select-{table}-{}.tbl", std::process::id()));
+            std::env::temp_dir().join(format!("pallasql-select-{table}-{}.tbl", std::process::id()));
         std::fs::write(&file, data).unwrap();
         run(
             db,

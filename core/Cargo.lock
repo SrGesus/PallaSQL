@@ -3,5 +3,5 @@
 version = 4
 
 [[package]]
-name = "imlab-core"
+name = "pallasql-core"
 version = "0.1.0"

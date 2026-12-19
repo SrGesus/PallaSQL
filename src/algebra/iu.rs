@@ -16,7 +16,7 @@ use std::hash::{Hash, Hasher};
 use std::ops::Deref;
 use std::rc::Rc;
 
-use imlab_core::types::Type;
+use pallasql_core::types::Type;
 
 /// Information Unit representing column metadata in the algebra tree.
 ///
@@ -26,8 +26,8 @@ use imlab_core::types::Type;
 ///
 /// # Examples
 /// ```
-/// use imlab::algebra::iu::IU;
-/// use imlab::types::Type;
+/// use pallasql::algebra::iu::IU;
+/// use pallasql::types::Type;
 ///
 /// let column = IU {
 ///     name: "customer_id".to_string(),
