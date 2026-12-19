@@ -1,0 +1,178 @@
+//! SQL Parser using lrlex and lrpar.
+//!
+//! This module implements a complete SQL parser that can handle DDL (Data Definition Language)
+//! and DQL (Data Query Language) statements. The parser is built using the lrlex lexer
+//! and lrpar parser generators, which compile grammar files into efficient parsing code.
+//!
+//! The parsing process:
+//! 1. Lexical analysis breaks input into tokens using the `.l` lexer file
+//! 2. Syntactic analysis builds an AST using the `.y` grammar file
+//! 3. The AST is then passed to semantic analysis for validation and statement creation
+//!
+//! Currently supports a toy "FOO" format for demonstration, with SQL parsing to be
+//! implemented from Task 2 onwards.
+
+pub mod ast;
+
+use std::error::Error;
+use ast::AST;
+
+use lrlex::lrlex_mod;
+use lrpar::lrpar_mod;
+
+// Include the generated lexer and parser modules
+// TODO: Add sql.l and sql.y files and include them here for SQL parsing
+lrlex_mod!("parser/foo.l");
+lrpar_mod!("parser/foo.y");
+
+/// SQL parser that converts text input into an Abstract Syntax Tree (AST).
+///
+/// # Examples
+/// ```no_run
+/// use imlab::parser::Parser;
+///
+/// let parser = Parser::default();
+/// let ast = parser.parse("select * from foo;").unwrap();
+/// ```
+#[derive(Default)]
+pub struct Parser {}
+
+impl Parser {
+    /// Parses input text into an Abstract Syntax Tree.
+    ///
+    /// Takes a string input and performs lexical and syntactic analysis to produce
+    /// an AST that can be used for semantic analysis and statement execution.
+    pub fn parse(&self, input: &str) -> Result<AST, Box<dyn Error>> {
+        let lexerdef = foo_l::lexerdef();
+
+        // create the lexer
+        let lexer = lexerdef.lexer(input);
+        // pass the lexer to the parser and lex and parse the input
+        let (res, errs) = foo_y::parse(&lexer);
+
+        if !errs.is_empty() {
+            Err(errs.iter().fold(String::new(), |a, e| a + &e.pp(&lexer, &foo_y::token_epp) + "\n"))?;
+        }
+
+        // no errors occurred, this should be fine (famous last words)
+        let ast: AST = res.ok_or("no parser output")??;
+
+        Ok(ast)
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::types::Type;
+    use ast::{Column, CopyTable, CreateTable, Statement, Table};
+
+    /// Parses the input and returns the parsed statements.
+    fn parse(input: &str) -> Vec<Statement> {
+        Parser::default().parse(input).unwrap().statements
+    }
+
+    /// Builds the expected AST of a create table statement.
+    fn create(id: &str, columns: &[(&str, Type)], primary_key: &[&str]) -> Statement {
+        Statement::CreateTable(CreateTable {
+            table: Table {
+                id: id.to_string(),
+                columns: columns.iter().map(|&(id, r#type)| Column { id: id.to_string(), r#type }).collect(),
+                primary_key: primary_key.iter().map(|c| c.to_string()).collect(),
+            },
+        })
+    }
+
+    /// Builds the expected AST of a copy statement.
+    fn copy(table: &str, file: &str, delimiter: &str) -> Statement {
+        Statement::CopyTable(CopyTable { table: table.to_string(), file: file.to_string(), delimiter: delimiter.to_string() })
+    }
+
+    #[test]
+    fn parse_foo() {
+        let p = Parser::default();
+        p.parse("foo bar9 { x integer };").unwrap();
+    }
+
+    #[test]
+    fn parse_create_stmt() {
+        let (integer, timestamp) = (Type::new_integer(), Type::new_timestamp());
+        let (numeric, char, varchar) = (Type::new_numeric(4, 2), Type::new_char(20), Type::new_varchar(20));
+
+        assert!(parse("").is_empty());
+        assert_eq!(parse("CREATE TABLE foo ();"), [create("foo", &[], &[])]);
+        assert_eq!(parse("create table foo ();"), [create("foo", &[], &[])]);
+        assert_eq!(parse("create table foo (); create table bar ();"), [create("foo", &[], &[]), create("bar", &[], &[])]);
+        assert_eq!(parse("create table foo ( bar integer not null );"), [create("foo", &[("bar", integer)], &[])]);
+        assert_eq!(parse("create table foo ( bar timestamp not null );"), [create("foo", &[("bar", timestamp)], &[])]);
+        assert_eq!(parse("create table foo ( bar numeric(4, 2) not null );"), [create("foo", &[("bar", numeric)], &[])]);
+        assert_eq!(parse("create table foo ( bar char(20) not null );"), [create("foo", &[("bar", char)], &[])]);
+        assert_eq!(parse("create table foo ( bar varchar(20) not null );"), [create("foo", &[("bar", varchar)], &[])]);
+
+        // columns without not null are nullable
+        assert_eq!(parse("create table foo ( bar integer, baz integer not null );"), [create("foo", &[("bar", integer.as_nullable()), ("baz", integer)], &[])]);
+
+        let c = [("c1", integer), ("c2", timestamp), ("c3", numeric), ("c4", char), ("c5", varchar)];
+        let f = [("f1", integer), ("f2", timestamp), ("f3", numeric), ("f4", char), ("f5", varchar)];
+        let b = [("b1", integer), ("b2", timestamp), ("b3", numeric), ("b4", char), ("b5", varchar)];
+
+        assert_eq!(parse("
+        create table foo (
+            c1 integer not null,
+            c2 timestamp not null,
+            c3 numeric(4, 2) not null,
+            c4 char(20) not null,
+            c5 varchar(20) not null
+        );
+        "), [create("foo", &c, &[])]);
+
+        assert_eq!(parse("
+        create table foo (
+            f1 integer not null,
+            f2 timestamp not null,
+            f3 numeric(4, 2) not null,
+            f4 char(20) not null,
+            f5 varchar(20) not null
+        );
+
+        create table bar (
+            b1 integer not null,
+            b2 timestamp not null,
+            b3 numeric(4, 2) not null,
+            b4 char(20) not null,
+            b5 varchar(20) not null
+        );
+        "), [create("foo", &f, &[]), create("bar", &b, &[])]);
+
+        assert_eq!(parse("
+        create table foo (
+            c1 integer not null,
+            c2 timestamp not null,
+            c3 numeric(4, 2) not null,
+            c4 char(20) not null,
+            c5 varchar(20) not null,
+            primary key (c1)
+        );
+        "), [create("foo", &c, &["c1"])]);
+
+        assert_eq!(parse("
+        create table foo (
+            c1 integer not null,
+            c2 timestamp not null,
+            c3 numeric(4, 2) not null,
+            c4 char(20) not null,
+            c5 varchar(20) not null,
+            primary key (c1, c2)
+        );
+        "), [create("foo", &c, &["c1", "c2"])]);
+    }
+
+    #[test]
+    fn parse_copy_stmt() {
+        // the delimiter is '|' if not specified
+        assert_eq!(parse("COPY students FROM 'students.csv';"), [copy("students", "students.csv", "|")]);
+        assert_eq!(parse("COPY district FROM 'districts.csv' DELIMITER '|';"), [copy("district", "districts.csv", "|")]);
+        assert_eq!(parse("copy foo from 'bar/foo' delimiter ',';"), [copy("foo", "bar/foo", ",")]);
+    }
+}

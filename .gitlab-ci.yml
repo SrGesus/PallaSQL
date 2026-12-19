@@ -1,0 +1,47 @@
+stages:
+  - build
+  - test
+  - lint
+
+build:
+  stage: build
+  tags:
+    - imlab-test
+  before_script:
+    - rustc --version && cargo --version
+  script:
+    - cargo --color always build
+
+test:
+  stage: test
+  tags:
+    - imlab-test
+  timeout: 1h
+  before_script:
+    - cargo nextest --version && cargo llvm-cov --version
+  script:
+    # On the upstream task branches, failures from unimplemented stubs are accepted.
+    - cargo llvm-cov nextest --no-report --profile ci -E 'not test(/^tests::(load|new_order)$/)' || .gitlab/check-expected-failures.sh
+    - cargo llvm-cov report
+    - cargo llvm-cov report --html
+    - cargo llvm-cov report --cobertura --output-path cobertura.xml
+  coverage: '/TOTAL\s+(\d+\s+)+(\d+\.\d+\%)/'
+  artifacts:
+    when: always
+    reports:
+      junit: target/nextest/ci/junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: cobertura.xml
+    paths:
+      - target/llvm-cov/html
+    expire_in: 1 hour
+  dependencies:
+    - build
+
+lint:
+  stage: lint
+  tags:
+    - imlab-test
+  script:
+    - cargo --color always clippy

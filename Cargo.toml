@@ -1,0 +1,22 @@
+[package]
+name = "imlab"
+version = "0.1.0"
+edition = "2024"
+
+[build-dependencies]
+cfgrammar = "0.15"
+lrlex = "0.15"
+
+[dependencies]
+rand = "0.10"
+cfgrammar = "0.15"
+lrlex = "0.15"
+lrpar = "0.15"
+
+[[bin]]
+name = "tpcc"
+path = "bin/tpcc.rs"
+
+[[bin]]
+name = "sql"
+path = "bin/sql.rs"

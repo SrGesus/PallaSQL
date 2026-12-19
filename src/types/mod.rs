@@ -1,0 +1,265 @@
+//! Database type system for IMLAB.
+//!
+//! This module provides a comprehensive type system for database values including
+//! integers, strings, decimals, and timestamps. All types support parsing from strings
+//! and display formatting.
+
+/// Asserts that a value is written as the expected string, used by the tests of all types.
+///
+/// Defined before the submodules so that their tests can use it.
+#[cfg(test)]
+macro_rules! output_eq {
+    ($value:expr, $type:expr, $expected:expr) => {{
+        let mut buf = Vec::new();
+        ($value).output($type, &mut $crate::util::io::Output::new(&mut buf)).unwrap();
+        assert_eq!(String::from_utf8(buf).unwrap(), $expected);
+    }};
+}
+
+pub mod bool;
+pub mod integer;
+pub mod numeric;
+pub mod text;
+pub mod timestamp;
+
+pub mod prelude {
+    pub use super::bool::Bool;
+    pub use super::integer::Integer;
+    pub use super::numeric::Numeric;
+    pub use super::text::Text;
+    pub use super::timestamp::Timestamp;
+}
+
+/// Type tags used to identify different database types in the encoded type system.
+#[derive(Copy, Clone, Debug, Eq, Hash, PartialEq)]
+#[repr(u8)]
+pub enum Tag {
+    /// Boolean type
+    Bool,
+    /// Fixed-length character type
+    Char,
+    /// 32-bit signed integer type
+    Integer,
+    /// Fixed-precision decimal type with configurable precision and scale
+    Numeric,
+    /// Variable-length text type
+    Text,
+    /// Timestamp type for date/time values
+    Timestamp,
+    /// Variable-length character type
+    VarChar,
+}
+
+/// Compact representation of database types using bit-packed encoding.
+///
+/// The type information is encoded in a 64-bit integer:
+/// - Bits 63-56: Type tag (8 bits)
+/// - Bits 55-24: Precision (32 bits)
+/// - Bits 23-8: Scale (16 bits)
+/// - Bit 0: Nullable flag (1 bit)
+#[derive(Copy, Clone, Eq, PartialEq, Hash)]
+pub struct Type {
+    code: u64,
+}
+
+impl Type {
+    /// Creates a new BOOLEAN type.
+    pub const fn new_bool() -> Self {
+        Self::new(Tag::Bool, 0, 0, false)
+    }
+
+    /// Creates a new INTEGER type.
+    pub const fn new_integer() -> Self {
+        Self::new(Tag::Integer, 0, 0, false)
+    }
+
+    /// Creates a new CHAR type with the specified length.
+    ///
+    /// # Arguments
+    /// * `precision` - The fixed length of the character field
+    ///
+    /// # Panics
+    /// Panics if the length is 0.
+    pub const fn new_char(precision: u32) -> Self {
+        assert!(precision > 0, "CHAR length must be at least 1");
+        Self::new(Tag::Char, precision, 0, false)
+    }
+
+    /// Creates a new NUMERIC type with the specified precision and scale.
+    ///
+    /// # Arguments
+    /// * `precision` - Total number of digits (1 to [`numeric::MAX_PRECISION_NUMERIC`])
+    /// * `scale` - Number of digits after decimal point (0 to [`numeric::MAX_SCALE_NUMERIC`])
+    ///
+    /// # Panics
+    /// Panics if precision or scale are out of valid range.
+    pub fn new_numeric(precision: u32, scale: u16) -> Self {
+        assert!(0 < precision && precision <= numeric::MAX_PRECISION_NUMERIC, "NUMERIC precision must be between 1 and {}", numeric::MAX_PRECISION_NUMERIC);
+        assert!(scale <= numeric::MAX_SCALE_NUMERIC, "NUMERIC scale must be between 0 and {}", numeric::MAX_SCALE_NUMERIC);
+        Self::new(Tag::Numeric, precision, scale, false)
+    }
+
+    /// Creates a new TEXT type.
+    pub const fn new_text() -> Self {
+        Self::new(Tag::Text, 0, 0, false)
+    }
+
+    /// Creates a new TIMESTAMP type.
+    pub const fn new_timestamp() -> Self {
+        Self::new(Tag::Timestamp, 0, 0, false)
+    }
+
+    /// Creates a new VARCHAR type with the specified maximum length.
+    ///
+    /// # Arguments
+    /// * `precision` - Maximum length of the variable character field
+    ///
+    /// # Panics
+    /// Panics if the length is 0.
+    pub const fn new_varchar(precision: u32) -> Self {
+        assert!(precision > 0, "VARCHAR length must be at least 1");
+        Self::new(Tag::VarChar, precision, 0, false)
+    }
+
+    /// Returns a nullable version of this type.
+    pub const fn as_nullable(&self) -> Self {
+        Self {
+            code: self.code | 1,
+        }
+    }
+
+    /// Returns the type tag for this type.
+    pub const fn r#type(&self) -> Tag {
+        unsafe { std::mem::transmute((self.code >> 56) as u8) }
+    }
+
+    /// Returns the precision (total digits for NUMERIC, length for CHAR/VARCHAR).
+    pub const fn precision(&self) -> u32 {
+        (self.code >> 24) as u32
+    }
+
+    /// Returns the scale (digits after decimal point) for NUMERIC types.
+    pub const fn scale(&self) -> u16 {
+        (self.code >> 8) as u16
+    }
+
+    /// Returns true if this type allows NULL values.
+    pub const fn is_nullable(&self) -> bool {
+        self.code & 1 == 1
+    }
+
+    /// Returns the name of the Rust type storing values of this type, for code generation.
+    ///
+    /// CHAR and VARCHAR values are stored as Text.
+    pub const fn fmt_codegen(&self) -> &'static str {
+        match self.r#type() {
+            Tag::Bool => "Bool",
+            Tag::Integer => "Integer",
+            Tag::Numeric => "Numeric",
+            Tag::Char | Tag::Text | Tag::VarChar => "Text",
+            Tag::Timestamp => "Timestamp",
+        }
+    }
+
+    /// Internal constructor for creating types with all parameters.
+    const fn new(tag: Tag, precision: u32, scale: u16, nullable: bool) -> Self {
+        Self {
+            code: ((tag as u64) << 56) + ((precision as u64) << 24) + ((scale as u64) << 8) + nullable as u64,
+        }
+    }
+}
+
+impl std::fmt::Debug for Type {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut dbg_struct = f.debug_struct("Type");
+
+        // type
+        dbg_struct.field("type", &self.r#type());
+
+        // precision
+        match self.r#type() {
+            Tag::Char | Tag::Numeric | Tag::VarChar => { dbg_struct.field("precision", &self.precision()); }
+            _ => {}
+        };
+
+        // scale
+        if self.r#type() == Tag::Numeric {
+            dbg_struct.field("scale", &self.scale());
+        };
+
+        // nullable
+        dbg_struct.field("nullable", &self.is_nullable());
+
+        dbg_struct.finish()
+    }
+}
+
+impl From<u64> for Type {
+    fn from(code: u64) -> Self {
+        Self {
+            code
+        }
+    }
+}
+
+impl From<&u64> for Type {
+    fn from(code: &u64) -> Self {
+        Self {
+            code: *code
+        }
+    }
+}
+
+impl From<Type> for u64 {
+    fn from(r#type: Type) -> Self {
+        r#type.code
+    }
+}
+
+impl From<&Type> for u64 {
+    fn from(r#type: &Type) -> Self {
+        r#type.code
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_type() {
+        let t = Type::new_bool();
+        assert_eq!(t.r#type(), Tag::Bool);
+        assert!(!t.is_nullable());
+        assert!(t.as_nullable().is_nullable());
+        assert_eq!(t.as_nullable().r#type(), Tag::Bool);
+
+        assert_eq!(Type::new_integer().r#type(), Tag::Integer);
+        assert_eq!(Type::new_text().r#type(), Tag::Text);
+        assert_eq!(Type::new_timestamp().r#type(), Tag::Timestamp);
+
+        let t = Type::new_char(2);
+        assert_eq!((t.r#type(), t.precision()), (Tag::Char, 2));
+
+        let t = Type::new_varchar(500);
+        assert_eq!((t.r#type(), t.precision()), (Tag::VarChar, 500));
+
+        let t = Type::new_numeric(12, 2).as_nullable();
+        assert_eq!((t.r#type(), t.precision(), t.scale(), t.is_nullable()), (Tag::Numeric, 12, 2, true));
+
+        // encoding round trip
+        assert_eq!(Type::from(u64::from(t)), t);
+    }
+
+    #[test]
+    #[should_panic(expected = "CHAR length must be at least 1")]
+    fn test_char_zero() {
+        Type::new_char(0);
+    }
+
+    #[test]
+    #[should_panic(expected = "NUMERIC precision must be between")]
+    fn test_numeric_precision() {
+        Type::new_numeric(numeric::MAX_PRECISION_NUMERIC + 1, 0);
+    }
+}
